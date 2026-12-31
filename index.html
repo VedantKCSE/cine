@@ -1,1328 +1,1545 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0a0c10" />
-  <title>CineWeb Pro v4 — Moto G54 Vlog Edition</title>
+  <meta name="theme-color" content="#0B0D11" />
+  <title>CineWeb Link — Wireless Phone-to-Laptop Camera Studio</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
-          }
-        }
-      }
-    };
-  </script>
+  <!-- WebRTC Signaling (PeerJS) & QR Code Generator -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <style>
+    :root {
+      --bg: #0B0D11;
+      --panel: #141820;
+      --panel-2: #1B212C;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F3F4F6;
+      --muted: #9CA3AF;
+      --amber: #F59E0B;
+      --emerald: #10B981;
+      --red: #EF4444;
+      --cyan: #22D3EE;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
     }
 
     html, body {
       margin: 0;
       padding: 0;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: 100%;
       height: 100dvh;
       overflow: hidden;
-      background: #0a0c10;
-      color: #f4f4f5;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      touch-action: manipulation;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
       overscroll-behavior: none;
     }
 
-    /* Safe Area Insets */
-    .safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
-    .safe-bottom { padding-bottom: max(0.6rem, env(safe-area-inset-bottom)); }
-    .safe-left { padding-left: max(0.6rem, env(safe-area-inset-left)); }
-    .safe-right { padding-right: max(0.6rem, env(safe-area-inset-right)); }
-
-    /* ZERO-HEAT SURFACES: Strictly NO backdrop-filter over live video */
-    .hud-surface {
-      background: rgba(10, 12, 16, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+    button {
+      font-family: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
     }
-    .sheet-surface {
-      background: #111318;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .hidden { display: none !important; }
+    .mono { font-family: var(--font-mono); }
+
+    /* ==================== SHARED UI ELEMENTS ==================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) {
+      background: #232A38;
+      border-color: var(--border-strong);
+    }
+    .btn-amber {
+      background: var(--amber);
+      color: #090B0E;
+      border-color: var(--amber);
+      font-weight: 700;
+    }
+    .btn-amber:hover:not(:disabled) { background: #FBBF24; }
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34D399;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .btn-red {
+      background: var(--red);
+      color: #fff;
+      border-color: var(--red);
+      font-weight: 700;
+    }
+    .btn-active {
+      background: rgba(245, 158, 11, 0.2);
+      color: #FCD34D;
+      border-color: rgba(245, 158, 11, 0.6);
     }
 
-    /* Zero-GPU CSS Preview Looks (Direct HW mode) */
-    .look-0 { filter: none; }
-    .look-1 { filter: contrast(1.06) saturate(1.12) sepia(0.10) brightness(1.02); } /* Warm Vlog */
-    .look-2 { filter: contrast(1.12) saturate(1.16) hue-rotate(-8deg) sepia(0.10); } /* Teal & Orange */
-    .look-3 { filter: contrast(0.92) saturate(0.86) brightness(1.04) sepia(0.06); }  /* Matte Film */
-    .look-4 { filter: grayscale(1) contrast(1.22) brightness(0.98); }                /* B&W */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-amber { background: var(--amber); }
+    .dot-emerald { background: var(--emerald); }
+    .dot-red { background: var(--red); }
 
-    /* Front Selfie Ring-Light Fill */
-    #ringLightOverlay {
-      box-shadow: inset 0 0 0 18px rgba(255, 246, 230, 0.88), inset 0 0 48px 14px rgba(255, 242, 218, 0.55);
+    select.studio-select, input.studio-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: #0F131A;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    select.studio-select:focus, input.studio-input:focus {
+      border-color: var(--amber);
     }
 
-    /* Custom Sliders */
-    input[type="range"].pro-slider {
+    input[type="range"].studio-range {
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
       height: 4px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.18);
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.16);
       outline: none;
+      margin: 6px 0 10px;
     }
-    input[type="range"].pro-slider::-webkit-slider-thumb {
+    input[type="range"].studio-range::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 18px;
-      height: 18px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
-      background: #f59e0b;
-      border: 2px solid #0a0c10;
+      background: var(--amber);
+      border: 2px solid var(--bg);
       cursor: pointer;
     }
 
-    /* Focus Reticle Pop */
-    @keyframes focusPop {
-      0% { transform: translate(-50%, -50%) scale(1.24); opacity: 0.4; }
-      100% { transform: translate(-50%, -50%) scale(1); opacity: 0.96; }
+    /* ==================== 1. LANDING ROLE SELECTION ==================== */
+    #landingView {
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 0%, #171D2B 0%, var(--bg) 65%);
     }
-    .focus-pop { animation: focusPop 0.25s ease-out forwards; }
-
-    /* Shutter Flash */
-    @keyframes flashFade {
-      0% { opacity: 0.8; }
-      100% { opacity: 0; }
+    .landing-wrap {
+      width: 100%;
+      max-width: 860px;
     }
-    .shutter-flash { animation: flashFade 0.18s ease-out forwards; }
+    .brand-head {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .brand-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: var(--amber);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .brand-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
 
-    /* Clean HUD Mode */
-    body.clean-hud #topBar,
-    body.clean-hud #bottomDeck,
-    body.clean-hud #floatingLensRow,
-    body.clean-hud #cinemaBar,
-    body.clean-hud #teleprompterCard {
-      opacity: 0;
+    .role-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 780px) {
+      .role-grid { grid-template-columns: 1fr; }
+    }
+    .role-card {
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      text-align: left;
+    }
+    .role-card.recommended {
+      border-color: rgba(245, 158, 11, 0.65);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.08) 0%, var(--panel) 55%);
+    }
+    .rec-tag {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--amber);
+      color: #090B0E;
+    }
+    .role-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+    .role-name {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 6px;
+    }
+    .role-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    /* ==================== 2. PHONE SENDER VIEW (ZERO-HEAT) ==================== */
+    #phoneView {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #phonePreview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+    /* Solid dark panels — ZERO backdrop-filter for Moto G54 thermal efficiency */
+    .phone-top {
+      position: relative;
+      z-index: 10;
+      padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+      background: rgba(11, 13, 17, 0.86);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .phone-bottom {
+      position: relative;
+      z-index: 10;
+      margin-top: auto;
+      padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+      background: rgba(11, 13, 17, 0.92);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .phone-connect-row {
+      display: flex;
+      gap: 8px;
+    }
+    .room-code-input {
+      width: 120px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      padding: 10px;
+      border-radius: 12px;
+      background: #000;
+      color: var(--amber);
+      border: 1px solid var(--border-strong);
+      outline: none;
+    }
+    .phone-telemetry {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Cool Blackout Mode — Pure #000000 */
+    #phoneBlackout {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: #000000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-align: center;
+      padding: 24px;
+    }
+    .blackout-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: rgba(16, 185, 129, 0.55);
+    }
+    .blackout-hint {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* ==================== 3. LAPTOP STUDIO RECEIVER VIEW ==================== */
+    #laptopView {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    /* Top Broadcast Toolbar */
+    #studioTopBar {
+      height: 52px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      overflow-x: auto;
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: #0D1016;
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .telemetry-strip b { color: var(--text); }
+
+    /* Main Workspace (Stage + Collapsible Right Sidebar) */
+    #studioWorkspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Video Stage */
+    #studioStage {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      background: #050608;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #remoteVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      transition: transform 0.15s ease;
+    }
+    #remoteVideo.fill-mode { object-fit: cover; }
+
+    /* Framing Overlay SVG */
+    #guideSvg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* Waiting / Pairing Overlay on Stage */
+    #waitingOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: rgba(11, 13, 17, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .pair-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 22px;
+      text-align: center;
+    }
+    .qr-box {
+      width: 184px;
+      height: 184px;
+      margin: 14px auto;
+      padding: 10px;
+      background: #fff;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .big-room-code {
+      font-family: var(--font-mono);
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      color: var(--amber);
+      margin: 6px 0;
+    }
+
+    /* Bottom-Left Stage Floating Audio Monitor Bar */
+    #stageAudioBar {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      z-index: 8;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(20, 24, 32, 0.9);
+      border: 1px solid var(--border);
+    }
+    .vu-bar-track {
+      width: 64px;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .vu-bar-fill {
+      height: 100%;
+      width: 4%;
+      background: var(--emerald);
+      transition: width 0.08s linear;
+    }
+
+    /* Clean Feed (OBS Mode) */
+    body.clean-feed #studioTopBar,
+    body.clean-feed #studioSidebar,
+    body.clean-feed #stageAudioBar,
+    body.clean-feed #guideSvg {
+      display: none !important;
+    }
+    #cleanFeedHint {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(20, 24, 32, 0.92);
+      border: 1px solid var(--amber);
+      color: var(--amber);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
       pointer-events: none;
     }
-    body.clean-hud #btnExitCleanHud { display: flex; }
 
-    /* Landscape Layout */
-    @media (orientation: landscape) and (max-height: 560px) {
-      #bottomDeck {
-        top: 0; bottom: 0; left: auto; right: 0;
-        width: 7.2rem; height: 100dvh;
-        flex-direction: column; justify-content: space-between;
-        padding: 0.6rem 0.45rem;
-        border-top: none;
-        border-left: 1px solid rgba(255,255,255,0.12);
-      }
-      #modeCarousel { flex-direction: column; gap: 0.35rem; }
-      #actionRow { flex-direction: column; gap: 0.8rem; }
-      #toolStrip { grid-template-columns: repeat(2, 1fr); gap: 0.25rem; }
-      #floatingLensRow { bottom: 0.75rem; right: 7.8rem; left: auto; transform: none; }
-      #cinemaBar { bottom: 3.4rem; right: 7.8rem; left: 0.75rem; }
-      #topBar { right: 7.2rem; }
-      #sheetBackdrop { right: 7.2rem; }
+    /* Right Sidebar Control Dock */
+    #studioSidebar {
+      width: 320px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px;
+      gap: 14px;
+    }
+    #studioSidebar.collapsed { display: none; }
+
+    .dock-section {
+      background: #0F131A;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .dock-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #D1D5DB;
+      margin-bottom: 4px;
+    }
+    .pill-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .pill-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    /* Clip Bin Items */
+    .clip-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      margin-top: 6px;
+      font-size: 11px;
+    }
+    .clip-item-name {
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
+    /* ==================== MODALS & TOASTS ==================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px;
+      max-height: 85dvh;
+      overflow-y: auto;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .modal-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--amber);
+      text-transform: uppercase;
+    }
+    .step-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: #D1D5DB;
+      line-height: 1.65;
+    }
+    .step-list li { margin-bottom: 8px; }
+
+    #toastStack {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast-msg {
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      background: #1B212C;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (max-width: 900px) {
+      #studioWorkspace { flex-direction: column; }
+      #studioSidebar { width: 100%; max-height: 45dvh; border-left: none; border-top: 1px solid var(--border); }
     }
   </style>
 </head>
 <body>
 
-  <!-- ==================== MAIN VIEWPORT SHELL ==================== -->
-  <div id="app" class="relative w-full h-full overflow-hidden bg-black">
-
-    <!-- ==================== VIEWFINDER STAGE ==================== -->
-    <div id="viewfinderStage" class="relative w-full h-full flex items-center justify-center overflow-hidden bg-black">
-      <!-- Direct Hardware Zero-Copy Video -->
-      <video id="cameraVideo" class="w-full h-full object-cover" playsinline muted autoplay></video>
-
-      <!-- Low-Heat WebGL2 Cinema Lite Canvas (ONLY active in CINEMA mode or Demo) -->
-      <canvas id="glCanvas" class="hidden w-full h-full object-cover"></canvas>
-
-      <!-- Offscreen Canvases -->
-      <canvas id="demoCanvas" class="hidden"></canvas>
-      <canvas id="captureCanvas" class="hidden"></canvas>
-
-      <!-- Front Screen Ring-Light Fill -->
-      <div id="ringLightOverlay" class="hidden pointer-events-none absolute inset-0 z-10"></div>
-
-      <!-- Composition Grid SVG -->
-      <svg id="gridSvg" class="pointer-events-none absolute inset-0 w-full h-full z-10" preserveAspectRatio="none"></svg>
-
-      <!-- Optional Horizon Leveler (OFF by default) -->
-      <div id="horizonLeveler" class="hidden pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-        <div class="relative w-44 h-0.5 flex items-center justify-center">
-          <div class="absolute left-0 w-8 h-[1.5px] bg-white/40"></div>
-          <div class="absolute right-0 w-8 h-[1.5px] bg-white/40"></div>
-          <div id="horizonBar" class="w-20 h-[2px] bg-amber-400 rounded-full"></div>
+  <!-- ==================== 1. ROLE SELECTION LANDING ==================== -->
+  <section id="landingView">
+    <div class="landing-wrap">
+      <div class="brand-head">
+        <div class="brand-logo">
+          <div class="brand-mark">LINK</div>
+          <div class="brand-title">CineWeb Link</div>
         </div>
+        <p class="brand-sub">Wireless Phone-to-Laptop WebRTC Camera &amp; Remote Broadcast Studio</p>
       </div>
 
-      <!-- Tap-to-Focus Reticle + Vertical EV Slider -->
-      <div id="focusReticle" class="hidden pointer-events-none absolute z-20" style="left:50%; top:50%;">
-        <div class="relative flex items-center gap-2.5">
-          <div class="relative w-20 h-20">
-            <svg viewBox="0 0 80 80" class="w-full h-full text-amber-400">
-              <path d="M4 20 V4 H20 M60 4 H76 V20 M76 60 V76 H60 M20 76 H4 V60" fill="none" stroke="currentColor" stroke-width="2.2"/>
-              <circle cx="40" cy="40" r="2" fill="currentColor"/>
-            </svg>
-            <div id="focusTag" class="absolute -bottom-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-amber-500 text-black font-mono text-[9px] font-bold whitespace-nowrap">
-              AF
-            </div>
+      <div class="role-grid">
+        <!-- Laptop Receiver -->
+        <div id="cardLaptop" class="role-card">
+          <div>
+            <div class="role-icon">💻</div>
+            <h2 class="role-name">Laptop Receiver</h2>
+            <p class="role-desc">Open Studio Monitor on your laptop. Generates a 4-digit Room Code &amp; QR, controls your phone camera remotely, records to disk, and provides OBS Clean Feed.</p>
           </div>
-          <div class="flex flex-col items-center gap-1">
-            <div class="relative w-[2px] h-24 bg-amber-400/35 rounded-full">
-              <div id="evSunKnob" class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-amber-400 text-black flex items-center justify-center text-[10px] font-bold" style="top:50%;">☀</div>
-            </div>
-            <span id="evDragLabel" class="font-mono text-[9px] text-amber-300 font-bold bg-black/80 px-1 rounded">0.0</span>
+          <button id="btnStartLaptop" class="btn btn-amber" style="width:100%; padding:11px;">Open Studio Monitor</button>
+        </div>
+
+        <!-- Phone Sender -->
+        <div id="cardPhone" class="role-card">
+          <div>
+            <div class="role-icon">📱</div>
+            <h2 class="role-name">Phone Camera</h2>
+            <p class="role-desc">Turn your Android phone (optimized for Moto G54 5G low-heat streaming) into a wireless 1080p camera with Cool Blackout Mode and remote lens/zoom/torch control.</p>
           </div>
+          <button id="btnStartPhone" class="btn" style="width:100%; padding:11px;">Use as Wireless Camera</button>
         </div>
-      </div>
 
-      <!-- 3-Second Countdown Overlay -->
-      <div id="countdownOverlay" class="hidden pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/30">
-        <span id="countdownNum" class="font-mono text-8xl font-bold text-amber-400 drop-shadow-lg">3</span>
-      </div>
-
-      <!-- Live Zoom Pill -->
-      <div id="zoomToastPill" class="hidden pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full hud-surface font-mono text-xs font-bold text-amber-400">
-        1.0x
-      </div>
-
-      <!-- Shutter Flash -->
-      <div id="shutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-30"></div>
-    </div>
-
-    <!-- ==================== COOL DIMMER (IPS SCREEN-HEAT SAVER) ==================== -->
-    <div id="coolDimmerVeil" class="hidden fixed inset-0 z-50 bg-black/92 flex flex-col items-center justify-center gap-4 p-6 text-center cursor-pointer">
-      <div id="dimmerRecBadge" class="hidden items-center gap-2 px-4 py-1.5 rounded-full bg-red-600/20 border border-red-500/50 text-red-400 font-mono text-sm font-bold">
-        <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
-        <span>REC</span>
-        <span id="dimmerTimer">00:00</span>
-      </div>
-      <div class="text-xs font-mono text-zinc-400">COOL DIMMER ACTIVE — SAVING SCREEN HEAT</div>
-      <div class="text-[11px] text-zinc-500">Tap anywhere to wake viewfinder</div>
-    </div>
-
-    <!-- ==================== ZERO-GPU VLOG TELEPROMPTER ==================== -->
-    <div id="teleprompterCard" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-25 w-[88%] max-w-sm rounded-2xl hud-surface px-3.5 py-2.5 shadow-xl">
-      <div class="flex items-center justify-between mb-1">
-        <span class="text-[9px] font-mono font-bold text-amber-400 uppercase tracking-wider">Teleprompter · Eye-Line</span>
-        <div class="flex items-center gap-2">
-          <button id="btnTpScroll" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-zinc-200">SCROLL: OFF</button>
-          <button id="btnTpClose" class="text-zinc-400 text-xs px-1">✕</button>
-        </div>
-      </div>
-      <div id="tpTextBox" class="max-h-20 overflow-y-auto text-xs leading-relaxed text-zinc-100 font-medium whitespace-pre-wrap"></div>
-    </div>
-
-    <!-- ==================== THERMAL THROTTLING SUGGESTION BANNER ==================== -->
-    <div id="thermalBanner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-35 w-[92%] max-w-sm rounded-2xl bg-amber-950/95 border border-amber-500/50 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-xl">
-      <div class="text-[11px] text-amber-200 leading-tight">
-        <div class="font-mono font-bold text-amber-400">FPS DROP DETECTED</div>
-        <div>Phone warming up. Switch to Cool Mode?</div>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btnApplyCoolMode" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-black font-mono text-[10px] font-bold">1080p30 · 8M</button>
-        <button id="btnDismissThermal" class="text-amber-300 text-xs px-1">✕</button>
-      </div>
-    </div>
-
-    <!-- ==================== EXIT CLEAN HUD BUTTON ==================== -->
-    <button id="btnExitCleanHud" class="hidden fixed top-4 right-4 z-40 safe-top px-3 py-1.5 rounded-full hud-surface text-xs font-mono font-semibold text-amber-400 items-center">
-      SHOW HUD
-    </button>
-
-    <!-- ==================== TOP COMPACT BAR ==================== -->
-    <header id="topBar" class="fixed top-0 left-0 right-0 z-30 safe-top safe-left safe-right pb-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent transition-opacity duration-200">
-      <div class="flex items-center justify-between gap-1.5">
-        <!-- Left: Quick Preset Pill + Thermal/FPS Guard Pill -->
-        <div class="flex items-center gap-1.5 min-w-0">
-          <button id="btnQuickPreset" class="px-2.5 py-1.5 rounded-full hud-surface text-[11px] font-mono font-bold text-zinc-100 whitespace-nowrap active:scale-95 transition">
-            1080p · 30
-          </button>
-
-          <div id="thermalPill" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full hud-surface text-[10px] font-mono font-bold whitespace-nowrap">
-            <span id="thermalDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span id="thermalStatus" class="text-emerald-400">COOL</span>
-            <span class="text-zinc-500">·</span>
-            <span id="liveFpsText" class="text-zinc-200">30fps</span>
+        <!-- Local Loopback Demo -->
+        <div id="cardDemo" class="role-card">
+          <div>
+            <div class="role-icon">🧪</div>
+            <h2 class="role-name">Local Loopback Test</h2>
+            <p class="role-desc">Test the Laptop Studio Monitor immediately using your laptop's own webcam or an animated synthetic studio feed—no second device required yet.</p>
           </div>
+          <button id="btnStartDemo" class="btn" style="width:100%; padding:11px;">Launch Studio Demo</button>
         </div>
+      </div>
+    </div>
+  </section>
 
-        <!-- Center: Recording Timer (Desktop / Tablet) -->
-        <div id="recTimerPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full hud-surface font-mono text-xs font-bold text-zinc-200">
-          <span id="recDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
-          <span id="recTimerText">00:00</span>
+  <!-- ==================== 2. PHONE CAMERA SENDER VIEW ==================== -->
+  <section id="phoneView" class="hidden">
+    <video id="phonePreview" autoplay playsinline muted></video>
+
+    <div class="phone-top">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button id="btnPhoneBack" class="btn" style="padding:6px 10px;">←</button>
+        <div id="phoneStatusBadge" class="badge">
+          <span id="phoneStatusDot" class="dot dot-amber"></span>
+          <span id="phoneStatusText">READY</span>
         </div>
+      </div>
+      <button id="btnPhoneFlipLocal" class="btn" style="padding:6px 10px;">🔄 Flip</button>
+    </div>
 
-        <!-- Right: Compact VU + Cool Dimmer + Torch + Fullscreen -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <!-- Throttled 10Hz Audio VU -->
-          <button id="btnQuickMute" class="flex items-center gap-1 px-2 py-1.5 rounded-full hud-surface" title="Tap to Mute/Unmute">
-            <div class="flex flex-col gap-[2px] w-6">
-              <div class="w-full h-[3px] bg-zinc-800 rounded-full overflow-hidden">
-                <div id="vuBarL" class="h-full bg-emerald-400" style="width:12%"></div>
-              </div>
-              <div class="w-full h-[3px] bg-zinc-800 rounded-full overflow-hidden">
-                <div id="vuBarR" class="h-full bg-emerald-400" style="width:12%"></div>
-              </div>
-            </div>
-          </button>
+    <div class="phone-bottom">
+      <div class="phone-telemetry">
+        <span id="phoneSpecText">1080p · 30fps · HW DIRECT</span>
+        <span id="phoneWakeText">WAKE LOCK: OFF</span>
+      </div>
 
-          <!-- Cool Dimmer -->
-          <button id="btnCoolDimmer" class="px-2 py-1.5 rounded-full hud-surface text-[10px] font-mono font-bold text-cyan-300 active:scale-90 transition" title="Screen-Heat Saver">
-            DIM
-          </button>
+      <!-- Connect Controls (shown before connecting) -->
+      <div id="phoneConnectBox" class="phone-connect-row">
+        <input id="inputRoomCode" class="room-code-input" type="tel" maxlength="4" placeholder="0000" inputmode="numeric" />
+        <button id="btnPhoneConnect" class="btn btn-amber" style="flex:1; font-size:13px;">Connect to Laptop</button>
+      </div>
 
-          <!-- Torch -->
-          <button id="btnTorch" aria-label="Torch" class="w-8 h-8 rounded-full hud-surface flex items-center justify-center text-zinc-200 active:scale-90 transition">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-            </svg>
-          </button>
+      <!-- Active Streaming Controls -->
+      <div id="phoneLiveBox" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+        <button id="btnCoolBlackout" class="btn btn-emerald" style="width:100%; padding:13px; font-size:13px;">
+          🌙 COOL BLACKOUT MODE (Save Battery &amp; Heat)
+        </button>
+        <button id="btnPhoneDisconnect" class="btn" style="width:100%; color:#FCA5A5; border-color:rgba(239,68,68,0.4);">
+          Disconnect Stream
+        </button>
+      </div>
+    </div>
 
-          <!-- Fullscreen -->
-          <button id="btnFullscreen" aria-label="Fullscreen" class="px-2 py-1.5 rounded-full hud-surface text-[10px] font-mono font-bold text-amber-400 active:scale-90 transition">
-            FS
-          </button>
+    <!-- Pure #000000 Cool Blackout Overlay -->
+    <div id="phoneBlackout" class="hidden">
+      <div class="blackout-status">
+        <span class="dot dot-emerald"></span>
+        <span id="blackoutInfo">STREAMING LIVE · COOL MODE</span>
+      </div>
+      <div class="blackout-hint">Double-tap anywhere to wake screen</div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. LAPTOP RECEIVER STUDIO VIEW ==================== -->
+  <section id="laptopView" class="hidden">
+    <!-- Top Toolbar -->
+    <header id="studioTopBar">
+      <div class="toolbar-group">
+        <button id="btnLaptopBack" class="btn" title="Switch Role">←</button>
+        <div id="laptopStatusBadge" class="badge">
+          <span id="laptopStatusDot" class="dot dot-amber"></span>
+          <span id="laptopStatusText">WAITING FOR PHONE</span>
+        </div>
+        <button id="btnRoomBadge" class="badge" style="color:var(--amber); cursor:pointer;" title="Click to show QR & Copy Link">
+          ROOM: <span id="topRoomCode">----</span> 📋
+        </button>
+      </div>
+
+      <!-- Live WebRTC Stats Telemetry -->
+      <div class="toolbar-group">
+        <div class="telemetry-strip">
+          <span>RES <b id="statRes">--</b></span>
+          <span>FPS <b id="statFps">--</b></span>
+          <span>BITRATE <b id="statBitrate">--</b></span>
+          <span>RTT <b id="statRtt">--</b></span>
         </div>
       </div>
 
-      <!-- Mobile Compact REC Banner -->
-      <div id="mobileRecBanner" class="hidden sm:hidden mt-1.5 flex justify-center">
-        <div class="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-red-600 text-white font-mono text-[11px] font-bold tracking-wider">
-          <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
-          <span id="mobileRecTimer">00:00</span>
-          <span id="mobileRecMeta" class="text-[9px] text-red-100 ml-1">HW</span>
-        </div>
+      <!-- View & Broadcast Controls -->
+      <div class="toolbar-group">
+        <button id="btnRotate" class="btn" title="Rotate 90°">↻ 0°</button>
+        <button id="btnMirror" class="btn" title="Mirror Horizontal">⇄ Mirror</button>
+        <button id="btnFitFill" class="btn" title="Fit / Fill">⤢ Fit</button>
+        <button id="btnGuideCycle" class="btn" title="Framing Guides">⌗ Guide</button>
+        <button id="btnPiP" class="btn" title="Picture-in-Picture">⧉ PiP</button>
+        <button id="btnFullscreen" class="btn" title="Fullscreen">⛶</button>
+        <button id="btnCleanFeed" class="btn btn-amber" title="Hide UI for OBS Window Capture">OBS Clean Feed</button>
+        <button id="btnObsHelp" class="btn" title="How to use in Zoom / Meet / OBS">Zoom / OBS Guide</button>
+        <button id="btnToggleDock" class="btn" title="Toggle Control Sidebar">☰</button>
       </div>
     </header>
 
-    <!-- ==================== CINEMA LITE FLOATING BAR ==================== -->
-    <div id="cinemaBar" class="hidden fixed bottom-44 left-3 right-3 z-25 flex flex-col items-center gap-2 pointer-events-none">
-      <div class="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full hud-surface">
-        <span class="text-[10px] font-mono text-amber-400 font-bold">CINEMA LITE 24fps</span>
-        <input id="sliderBlur" type="range" min="0.1" max="1.0" step="0.1" value="0.6" class="pro-slider w-24" />
-        <span id="valBlur" class="text-[10px] font-mono text-zinc-200">ƒ/2.8</span>
-      </div>
+    <!-- Main Studio Workspace -->
+    <div id="studioWorkspace">
+      <!-- Video Stage -->
+      <main id="studioStage">
+        <video id="remoteVideo" autoplay playsinline muted></video>
+        <canvas id="demoStudioCanvas" class="hidden"></canvas>
+        <canvas id="snapCanvas" class="hidden"></canvas>
+
+        <!-- Framing Overlay SVG -->
+        <svg id="guideSvg" preserveAspectRatio="none"></svg>
+
+        <!-- Audio Monitor Bar -->
+        <div id="stageAudioBar">
+          <button id="btnAudioUnmute" class="btn" style="padding:4px 8px; font-size:11px;">🔇 Muted</button>
+          <div class="vu-bar-track"><div id="laptopVuFill" class="vu-bar-fill"></div></div>
+        </div>
+
+        <!-- Waiting / QR Pairing Overlay -->
+        <div id="waitingOverlay">
+          <div class="pair-card">
+            <div class="mono" style="font-size:11px; color:var(--amber); font-weight:700;">PAIR YOUR PHONE CAMERA</div>
+            <div id="bigRoomCode" class="big-room-code">----</div>
+            <div id="qrContainer" class="qr-box"></div>
+            <p style="font-size:12px; color:var(--muted); margin:0 0 14px; line-height:1.5;">
+              Scan this QR code with your phone camera, or open this page on your phone and enter the 4-digit Room Code.
+            </p>
+            <div style="display:flex; gap:8px;">
+              <button id="btnCopyPairLink" class="btn btn-amber" style="flex:1;">Copy Phone Link</button>
+              <button id="btnHideWaiting" class="btn">Hide</button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Sidebar Control Dock -->
+      <aside id="studioSidebar">
+        <!-- A. Remote Phone Controls -->
+        <div class="dock-section">
+          <div class="dock-title">
+            <span>Remote Phone Controls</span>
+            <span id="remoteConnTag" style="color:var(--muted);">OFFLINE</span>
+          </div>
+
+          <div class="field-row"><span>Camera Lens</span></div>
+          <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <select id="remoteLensSelect" class="studio-select" disabled>
+              <option value="">Waiting for phone...</option>
+            </select>
+            <button id="btnRemoteFlip" class="btn" disabled title="Flip Front/Rear">🔄</button>
+          </div>
+
+          <div class="field-row"><span>Stream Quality (Live ReplaceTrack)</span></div>
+          <div class="pill-grid">
+            <button class="btn remote-qual" data-q="720p30" disabled>720p 30</button>
+            <button class="btn btn-active remote-qual" data-q="1080p30" disabled>1080p 30</button>
+            <button class="btn remote-qual" data-q="1080p60" disabled>1080p 60</button>
+          </div>
+
+          <div class="field-row">
+            <span>Hardware Zoom</span>
+            <span id="valRemoteZoom" class="mono" style="color:var(--amber);">1.0x</span>
+          </div>
+          <input id="sliderRemoteZoom" type="range" min="1" max="4" step="0.1" value="1" class="studio-range" disabled />
+
+          <div class="field-row">
+            <span>Exposure (EV)</span>
+            <span id="valRemoteEv" class="mono" style="color:var(--amber);">0.0</span>
+          </div>
+          <input id="sliderRemoteEv" type="range" min="-2" max="2" step="0.2" value="0" class="studio-range" disabled />
+
+          <div class="pill-grid-2" style="margin-bottom:0;">
+            <button id="btnRemoteTorch" class="btn" disabled>⚡ Torch: OFF</button>
+            <button id="btnRemoteBlackout" class="btn" disabled>🌙 Blackout</button>
+          </div>
+        </div>
+
+        <!-- B. Laptop Studio Looks & Adjustments -->
+        <div class="dock-section">
+          <div class="dock-title">
+            <span>Laptop Studio Looks</span>
+            <button id="btnResetLook" class="mono" style="font-size:10px; color:var(--muted);">RESET</button>
+          </div>
+
+          <div class="pill-grid" style="grid-template-columns:repeat(3,1fr);">
+            <button class="btn btn-active look-btn" data-look="natural">Natural</button>
+            <button class="btn look-btn" data-look="vlog">Clean Vlog</button>
+            <button class="btn look-btn" data-look="cine">Warm Cine</button>
+            <button class="btn look-btn" data-look="crisp">Crisp Studio</button>
+            <button class="btn look-btn" data-look="noir">B&amp;W Noir</button>
+          </div>
+
+          <div class="field-row"><span>Brightness</span><span id="valBri" class="mono">100%</span></div>
+          <input id="sliderBri" type="range" min="60" max="150" value="100" class="studio-range" />
+
+          <div class="field-row"><span>Contrast</span><span id="valCon" class="mono">100%</span></div>
+          <input id="sliderCon" type="range" min="60" max="160" value="100" class="studio-range" />
+
+          <div class="field-row"><span>Saturation</span><span id="valSat" class="mono">100%</span></div>
+          <input id="sliderSat" type="range" min="0" max="180" value="100" class="studio-range" />
+        </div>
+
+        <!-- C. Laptop Recording & Capture -->
+        <div class="dock-section">
+          <div class="dock-title">
+            <span>Laptop Recording &amp; Capture</span>
+            <span id="recTimer" class="mono" style="color:var(--red);">00:00:00</span>
+          </div>
+
+          <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <button id="btnRecLaptop" class="btn btn-red" style="flex:1; padding:11px;">● REC TO LAPTOP</button>
+            <button id="btnSnapshot" class="btn" style="padding:11px;">📸 SNAP</button>
+          </div>
+
+          <div id="clipBin" style="max-height:150px; overflow-y:auto;"></div>
+        </div>
+      </aside>
     </div>
+  </section>
 
-    <!-- ==================== DYNAMIC LENS SELECTOR PILLS ==================== -->
-    <div id="floatingLensRow" class="fixed bottom-40 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-1.5 py-1 rounded-full hud-surface">
-      <button id="pill05" data-lens="0.5" class="lens-pill px-2.5 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-400 transition">0.5x</button>
-      <button id="pill10" data-lens="1" class="lens-pill px-2.5 h-7 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-black transition">1x</button>
-      <button id="pill20" data-lens="2" class="lens-pill px-2.5 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition">2x</button>
+  <!-- Clean Feed Exit Hint -->
+  <div id="cleanFeedHint" class="hidden">Press ESC to exit Clean Feed</div>
+
+  <!-- ==================== ZOOM / MEET / OBS GUIDE MODAL ==================== -->
+  <div id="obsModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="modal-title">Use in Zoom / Google Meet / OBS</span>
+        <button id="btnCloseObs" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <ol class="step-list">
+        <li>Click <b>OBS Clean Feed</b> in the top toolbar to hide all controls for a pure edge-to-edge camera feed.</li>
+        <li>Open <b>OBS Studio</b> on your laptop, add a <b>Window Capture</b> source, and select this browser window.</li>
+        <li>Click <b>Start Virtual Camera</b> in OBS Studio (bottom-right Controls dock).</li>
+        <li>In <b>Zoom, Google Meet, Teams, or Discord</b>, select <b>OBS Virtual Camera</b> as your webcam!</li>
+      </ol>
+      <button id="btnObsGotIt" class="btn btn-amber" style="width:100%; margin-top:14px; padding:10px;">Got It</button>
     </div>
-
-    <!-- ==================== BOTTOM THUMB DOCK ==================== -->
-    <footer id="bottomDeck" class="fixed bottom-0 left-0 right-0 z-30 safe-bottom px-4 pt-2.5 pb-2.5 hud-surface border-t border-white/10 flex flex-col items-center gap-2.5">
-      <!-- Mode Switcher: PHOTO | VLOG | CINEMA -->
-      <div id="modeCarousel" class="flex items-center justify-center gap-7 text-[11px] font-mono font-bold tracking-wider">
-        <button data-mode="photo" class="mode-btn text-zinc-500 transition">PHOTO</button>
-        <button data-mode="vlog" class="mode-btn text-amber-400 transition">VLOG</button>
-        <button data-mode="cinema" class="mode-btn text-zinc-500 transition">CINEMA</button>
-      </div>
-
-      <!-- Main Action Row -->
-      <div id="actionRow" class="w-full max-w-sm flex items-center justify-between">
-        <!-- Gallery -->
-        <button id="btnGallery" class="relative w-12 h-12 rounded-xl bg-zinc-900 border border-white/15 overflow-hidden flex items-center justify-center active:scale-90 transition">
-          <img id="galleryThumbImg" class="hidden w-full h-full object-cover" alt="Last capture" />
-          <svg id="galleryThumbIcon" class="w-5 h-5 text-zinc-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-          </svg>
-          <span id="clipCountBadge" class="hidden absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-black font-mono text-[9px] font-bold flex items-center justify-center">0</span>
-        </button>
-
-        <!-- Shutter / Record -->
-        <button id="btnShutter" aria-label="Record or Capture" class="w-[70px] h-[70px] rounded-full border-[3.5px] border-white flex items-center justify-center active:scale-95 transition">
-          <span id="shutterInner" class="w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200"></span>
-        </button>
-
-        <!-- Flip Camera -->
-        <button id="btnFlipCam" aria-label="Flip Camera" class="w-12 h-12 rounded-full bg-zinc-900 border border-white/15 flex items-center justify-center text-zinc-200 active:scale-90 transition">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-          </svg>
-        </button>
-      </div>
-
-      <!-- 4 Compact Sheet Triggers -->
-      <div id="toolStrip" class="w-full max-w-sm grid grid-cols-4 gap-2 pt-0.5">
-        <button data-sheet="sheetVlog" class="tool-btn py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-mono font-bold text-amber-400 active:scale-95 transition">VLOG</button>
-        <button data-sheet="sheetManual" class="tool-btn py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">MANUAL</button>
-        <button data-sheet="sheetLook" class="tool-btn py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">LOOK</button>
-        <button data-sheet="sheetGear" class="tool-btn py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">GEAR</button>
-      </div>
-    </footer>
-
-    <!-- ==================== SLIDE-UP SHEETS (SOLID #111318, ZERO BLUR) ==================== -->
-    <div id="sheetBackdrop" class="hidden fixed inset-0 z-40 bg-black/60 flex items-end justify-center p-2.5 sm:p-4">
-
-      <!-- 1. VLOG SHEET -->
-      <section id="sheetVlog" class="sheet-panel hidden w-full max-w-md rounded-3xl sheet-surface p-4 max-h-[70dvh] overflow-y-auto">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Vlog Presets & Tools</h3>
-          <button data-close-sheet class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-
-        <div class="space-y-3.5 text-xs">
-          <!-- 1-Tap Vlog Presets -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">1-Tap Moto G54 Presets</label>
-            <div class="grid grid-cols-2 gap-1.5">
-              <button data-vpreset="cool" class="vpreset-btn p-2 rounded-xl bg-amber-500 text-black font-mono font-bold text-left">
-                <div>VLOG COOL</div><div class="text-[9px] opacity-80">1080p30 · 14M · HW</div>
-              </button>
-              <button data-vpreset="action" class="vpreset-btn p-2 rounded-xl bg-white/5 text-zinc-200 border border-white/10 font-mono text-left">
-                <div>ACTION 60</div><div class="text-[9px] text-zinc-400">1080p60 · 20M · OIS</div>
-              </button>
-              <button data-vpreset="selfie" class="vpreset-btn p-2 rounded-xl bg-white/5 text-zinc-200 border border-white/10 font-mono text-left">
-                <div>SELFIE VLOG</div><div class="text-[9px] text-zinc-400">Front 16MP · Fill</div>
-              </button>
-              <button data-vpreset="cinema" class="vpreset-btn p-2 rounded-xl bg-white/5 text-zinc-200 border border-white/10 font-mono text-left">
-                <div>CINEMA LITE</div><div class="text-[9px] text-zinc-400">540p Bokeh · 24fps</div>
-              </button>
-            </div>
-          </div>
-
-          <!-- Pro Vlog Audio Mode -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Audio Pipeline (48kHz · 160kbps)</label>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button data-audio="vlog" class="audio-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold">VLOG CLEAN</button>
-              <button data-audio="raw" class="audio-btn py-2 rounded-xl bg-white/5 text-zinc-300 border border-white/10 font-mono text-[10px]">RAW 3.5MM</button>
-              <button data-audio="outdoor" class="audio-btn py-2 rounded-xl bg-white/5 text-zinc-300 border border-white/10 font-mono text-[10px]">OUTDOOR</button>
-            </div>
-          </div>
-
-          <!-- Vlog Toggles -->
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btnToggleCountdown" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>3s TIMER</span><span id="valCountdown" class="text-zinc-500 font-bold">OFF</span>
-            </button>
-            <button id="btnToggleRingLight" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>FILL LIGHT</span><span id="valRingLight" class="text-zinc-500 font-bold">OFF</span>
-            </button>
-            <button id="btnToggleTeleprompter" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>PROMPTER</span><span id="valTeleprompter" class="text-zinc-500 font-bold">OFF</span>
-            </button>
-            <button id="btnSheetDimmer" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>COOL DIM</span><span class="text-cyan-300 font-bold">START</span>
-            </button>
-          </div>
-
-          <!-- Teleprompter Script Editor -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1">Teleprompter Notes (Auto-Saved)</label>
-            <textarea id="tpEditor" rows="3" class="w-full rounded-xl bg-black/70 border border-white/15 p-2.5 text-xs text-zinc-100 focus:outline-none focus:border-amber-500" placeholder="Type bullet points here..."></textarea>
-          </div>
-        </div>
-      </section>
-
-      <!-- 2. MANUAL SHEET -->
-      <section id="sheetManual" class="sheet-panel hidden w-full max-w-md rounded-3xl sheet-surface p-4 max-h-[65dvh] overflow-y-auto">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Manual Hardware Controls</h3>
-          <button data-close-sheet class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-
-        <div class="space-y-3.5 text-xs">
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
-            <span class="font-medium text-zinc-200">AE / AF Lock</span>
-            <button id="btnAeAfLock" class="px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300">UNLOCKED</button>
-          </div>
-
-          <div>
-            <div class="flex justify-between mb-1">
-              <span class="text-zinc-300">Exposure (EV) <span id="badgeEv" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
-              <span id="valEv" class="font-mono text-amber-400">0.0 EV</span>
-            </div>
-            <input id="sliderEv" type="range" min="-2" max="2" step="0.1" value="0" class="pro-slider" />
-          </div>
-
-          <div>
-            <div class="flex justify-between mb-1">
-              <span class="text-zinc-300">ISO <span id="badgeIso" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
-              <span id="valIso" class="font-mono text-amber-400">AUTO</span>
-            </div>
-            <input id="sliderIso" type="range" min="100" max="3200" step="100" value="400" class="pro-slider" />
-          </div>
-
-          <div>
-            <div class="flex justify-between mb-1">
-              <span class="text-zinc-300">White Balance <span id="badgeWb" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
-              <div class="flex items-center gap-2">
-                <button id="btnWbMode" class="px-2 py-0.5 rounded bg-zinc-800 font-mono text-[10px] text-amber-300">AWB</button>
-                <span id="valWb" class="font-mono text-zinc-300">5600K</span>
-              </div>
-            </div>
-            <input id="sliderWb" type="range" min="2800" max="7500" step="100" value="5600" disabled class="pro-slider opacity-40" />
-          </div>
-
-          <div>
-            <div class="flex justify-between mb-1">
-              <span class="text-zinc-300">Focus <span id="badgeFocus" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
-              <div class="flex items-center gap-2">
-                <button id="btnFocusMode" class="px-2 py-0.5 rounded bg-zinc-800 font-mono text-[10px] text-amber-300">AF-C</button>
-                <span id="valFocus" class="font-mono text-zinc-300">AUTO</span>
-              </div>
-            </div>
-            <input id="sliderFocus" type="range" min="0" max="1" step="0.02" value="0.5" disabled class="pro-slider opacity-40" />
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. LOOK SHEET (ZERO-GPU CSS PREVIEW) -->
-      <section id="sheetLook" class="sheet-panel hidden w-full max-w-md rounded-3xl sheet-surface p-4 max-h-[60dvh] overflow-y-auto">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Zero-Heat Preview Looks</h3>
-          <button data-close-sheet class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-        <p class="text-[10px] text-zinc-400 mb-3">Monitor looks use zero-heat CSS compositing so your 1080p hardware recording stays cool and razor sharp.</p>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <button data-look="0" class="look-btn p-2.5 rounded-xl bg-amber-500 text-black font-semibold text-left">Natural (Rec.709)</button>
-          <button data-look="1" class="look-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Warm Vlog</button>
-          <button data-look="2" class="look-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Teal & Orange</button>
-          <button data-look="3" class="look-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Matte Film</button>
-          <button data-look="4" class="look-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Noir B&W</button>
-        </div>
-      </section>
-
-      <!-- 4. GEAR SHEET (RES, FPS, BITRATE, LENS INSPECTOR) -->
-      <section id="sheetGear" class="sheet-panel hidden w-full max-w-md rounded-3xl sheet-surface p-4 max-h-[74dvh] overflow-y-auto">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Hardware & Lens Inspector</h3>
-          <button data-close-sheet class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-
-        <div class="space-y-3.5 text-xs">
-          <!-- Resolution -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Resolution</label>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button data-res="1080" class="res-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold">1080p FHD</button>
-              <button data-res="720" class="res-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">720p Cool</button>
-              <button data-res="2160" class="res-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">4K (Hi-End)</button>
-            </div>
-          </div>
-
-          <!-- Frame Rate -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Frame Rate</label>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button data-fps="30" class="fps-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold">30 FPS</button>
-              <button data-fps="24" class="fps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">24 FPS</button>
-              <button data-fps="60" class="fps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">60 FPS (OIS)</button>
-            </div>
-          </div>
-
-          <!-- Smart Bitrate -->
-          <div>
-            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">H.264 Bitrate</label>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button data-bps="8000000" class="bps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">8M Eco</button>
-              <button data-bps="14000000" class="bps-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold">14M Vlog</button>
-              <button data-bps="20000000" class="bps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]">20M Pro</button>
-            </div>
-          </div>
-
-          <!-- Guides & Leveler -->
-          <div class="grid grid-cols-2 gap-2">
-            <button id="btnToggleGrid" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>GRID</span><span id="valGrid" class="text-zinc-500 font-bold">OFF</span>
-            </button>
-            <button id="btnToggleLeveler" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px]">
-              <span>LEVELER</span><span id="valLeveler" class="text-zinc-500 font-bold">OFF</span>
-            </button>
-          </div>
-
-          <!-- Detected Hardware Lenses Inspector -->
-          <div class="p-2.5 rounded-2xl bg-black/50 border border-white/10">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-[10px] font-mono font-bold text-amber-400 uppercase">Detected Hardware Lenses</span>
-              <span id="gearCodecBadge" class="text-[9px] font-mono text-emerald-400">H.264</span>
-            </div>
-            <div id="lensInspectorList" class="space-y-1.5 text-[10px] font-mono text-zinc-300">
-              <div class="text-zinc-500">Grant camera access to enumerate lenses...</div>
-            </div>
-          </div>
-
-          <!-- Launch Demo Mode -->
-          <button id="btnGearDemo" class="w-full py-2 rounded-xl bg-white/5 border border-white/10 text-[10px] font-mono text-zinc-300">
-            Launch 30fps Demo Vlog Feed
-          </button>
-        </div>
-      </section>
-
-      <!-- 5. GALLERY SHEET -->
-      <section id="sheetGallery" class="sheet-panel hidden w-full max-w-md rounded-3xl sheet-surface p-4 max-h-[72dvh] flex flex-col">
-        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 shrink-0"></div>
-        <div class="flex items-center justify-between mb-3 shrink-0">
-          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Vlog Clips & Stills</h3>
-          <button data-close-sheet class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-        <div id="galleryList" class="overflow-y-auto space-y-2.5 flex-1">
-          <div class="text-center py-10 text-xs font-mono text-zinc-500">No clips yet. Tap Shutter to record.</div>
-        </div>
-      </section>
-    </div>
-
-    <!-- ==================== WELCOME / PERMISSION FALLBACK ==================== -->
-    <div id="welcomeModal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-5">
-      <div class="w-full max-w-sm rounded-3xl sheet-surface p-6">
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-mono font-bold text-sm">v4</div>
-          <div>
-            <h2 class="text-base font-bold text-white">CineWeb Pro v4</h2>
-            <p class="text-[11px] font-mono text-zinc-400">Moto G54 5G · Zero-Heat Vlog Edition</p>
-          </div>
-        </div>
-        <p id="welcomeReason" class="text-xs text-zinc-300 leading-relaxed mb-5">
-          Optimized for native 1080p hardware H.264 recording, multi-lens Camera2 detection, and zero-heat thermal efficiency.
-        </p>
-        <div class="flex flex-col gap-2.5">
-          <button id="btnRetryCam" class="w-full py-2.5 rounded-xl bg-white/10 border border-white/15 text-xs font-semibold text-white">Enable Camera</button>
-          <button id="btnDemoFeed" class="w-full py-2.5 rounded-xl bg-amber-500 text-xs font-bold text-black">Launch Demo Vlog Feed</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== INLINE PLAYBACK MODAL ==================== -->
-    <div id="playerModal" class="hidden fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
-      <div class="w-full max-w-lg rounded-3xl sheet-surface overflow-hidden">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <span id="playerTitle" class="text-xs font-mono text-amber-400 truncate">PLAYBACK</span>
-          <button id="btnClosePlayer" class="text-zinc-400 text-sm px-2">✕</button>
-        </div>
-        <div id="playerBody" class="bg-black flex items-center justify-center max-h-[68dvh]"></div>
-      </div>
-    </div>
-
-    <!-- ==================== TOAST CONTAINER ==================== -->
-    <div id="toastBox" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-[90%] max-w-sm"></div>
   </div>
 
-  <!-- ==================== CINEWEB PRO v4 ENGINE ==================== -->
+  <!-- ==================== CLIP PLAYBACK MODAL ==================== -->
+  <div id="playerModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:560px;">
+      <div class="modal-head">
+        <span id="playerTitle" class="modal-title">CLIP PLAYBACK</span>
+        <button id="btnClosePlayer" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <div id="playerContainer" style="background:#000; border-radius:12px; overflow:hidden;"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack"></div>
+
   <script>
     (() => {
       'use strict';
 
-      const $ = (id) => document.getElementById(id);
-      const videoEl = $('cameraVideo');
-      const glCanvas = $('glCanvas');
-      const demoCanvas = $('demoCanvas');
-      const captureCanvas = $('captureCanvas');
-      const stage = $('viewfinderStage');
+      /* ----------------------------------------------------------------
+       * 1. GLOBAL STATE & CONFIG
+       * ---------------------------------------------------------------- */
+      const QUALITY_MAP = {
+        '720p30':  { w: 1280, h: 720,  fps: 30, label: '720p · 30fps' },
+        '1080p30': { w: 1920, h: 1080, fps: 30, label: '1080p · 30fps' },
+        '1080p60': { w: 1920, h: 1080, fps: 60, label: '1080p · 60fps' }
+      };
+
+      const LOOK_PRESETS = {
+        natural: { bri: 100, con: 100, sat: 100, extra: '' },
+        vlog:    { bri: 105, con: 108, sat: 112, extra: '' },
+        cine:    { bri: 98,  con: 116, sat: 105, extra: 'sepia(14%)' },
+        crisp:   { bri: 104, con: 118, sat: 108, extra: '' },
+        noir:    { bri: 102, con: 128, sat: 0,   extra: '' }
+      };
 
       const state = {
-        stream: null,
-        videoTrack: null,
-        capabilities: {},
-        allVideoDevices: [],
-        rearCameras: [],
-        frontCameras: [],
-        activeDeviceId: null,
-        facingMode: 'environment',
+        role: null,             // 'laptop' | 'phone' | 'demo'
+        roomCode: '',
+        peer: null,
+        dataConn: null,
+        mediaCall: null,
 
-        // Core Config (Moto G54 Sweet Spot Defaults)
-        mode: 'vlog',            // 'photo' | 'vlog' | 'cinema'
-        resHeight: 1080,         // 1080 | 720 | 2160
-        fps: 30,                 // 30 | 24 | 60
-        bitrate: 14_000_000,     // 8M | 14M | 20M
-        audioMode: 'vlog',       // 'vlog' | 'raw' | 'outdoor'
-        micMuted: false,
-
-        // Vlog Tools
-        countdownOn: false,
-        ringLightOn: false,
-        teleprompterOn: false,
-        tpScrolling: false,
-        tpScrollTimer: null,
-        mirrorFront: true,
-
-        // Manual & Look
-        zoom: 1.0,
-        ev: 0.0,
-        iso: 400,
-        wbMode: 'continuous',
-        wbKelvin: 5600,
-        focusMode: 'continuous',
-        focusDist: 0.5,
-        aeAfLocked: false,
-        torchOn: false,
-        lookIdx: 0,
-        gridOn: false,
-        levelerOn: false,
-
-        // Cinema Lite (Low-Heat 540p 24fps WebGL2)
-        blurStrength: 0.6,
-        gl: null,
-        glReady: false,
-        prog1: null,
-        prog2: null,
-        texVideo: null,
-        fboHalf: null,
-        texHalf: null,
-        fboW: 0,
-        fboH: 0,
-        cinemaTimerId: null,
-
-        // Recording & Telemetry
-        isRecording: false,
-        isDemoMode: false,
-        recorder: null,
-        chunks: [],
-        recStartTs: 0,
-        recTimerId: null,
+        // Phone Sender State
+        phoneStream: null,
+        phoneTrack: null,
+        phoneFacing: 'environment',
+        phoneDeviceId: '',
+        phoneQuality: '1080p30',
+        phoneTorch: false,
+        phoneBlackout: false,
         wakeLock: null,
+
+        // Laptop Receiver State
+        remoteStream: null,
+        rotation: 0,            // 0 | 90 | 180 | 270
+        mirrored: false,
+        fillMode: false,
+        guideMode: 0,           // 0=off, 1=thirds, 2=crosshair, 3=safe
+        look: 'natural',
+        bri: 100, con: 100, sat: 100,
+        remoteTorch: false,
+        remoteBlackout: false,
+
+        // Stats & Audio VU
+        statsTimer: null,
+        lastBytes: 0,
+        lastStatsTime: 0,
         audioCtx: null,
         analyser: null,
-        vuTimerId: null,
-        demoTimerId: null,
+        vuTimer: null,
+        demoTimer: null,
 
-        // Thermal Guard (1Hz sampled via requestVideoFrameCallback)
-        rvfcActive: false,
-        frameCount: 0,
-        lastFpsTs: performance.now(),
-        lowFpsStreak: 0,
+        // Recording
+        recorder: null,
+        recChunks: [],
+        isRecording: false,
+        recStart: 0,
+        recTimerId: null,
         clips: []
       };
 
+      const $ = (id) => document.getElementById(id);
+
       /* ----------------------------------------------------------------
-       * 1. TOAST, HAPTICS & WEB AUDIO CHIMES
+       * 2. UTILITIES: TOAST, CLIPBOARD, ROLE DETECTION
        * ---------------------------------------------------------------- */
-      function toast(msg, type = 'info', duration = 2600) {
+      function toast(msg) {
         const el = document.createElement('div');
-        const styles = {
-          info: 'hud-surface text-zinc-100',
-          warn: 'bg-amber-950/95 border border-amber-500/50 text-amber-200',
-          err:  'bg-red-950/95 border border-red-500/50 text-red-200',
-          ok:   'bg-emerald-950/95 border border-emerald-500/50 text-emerald-200'
-        };
-        el.className = `px-3.5 py-2 rounded-2xl text-[11px] font-mono text-center shadow-xl ${styles[type] || styles.info}`;
+        el.className = 'toast-msg';
         el.textContent = msg;
-        $('toastBox').appendChild(el);
-        setTimeout(() => {
-          el.style.opacity = '0';
-          setTimeout(() => el.remove(), 220);
-        }, duration);
+        $('toastStack').appendChild(el);
+        setTimeout(() => el.remove(), 2600);
       }
 
-      function haptic(ms = 16) {
-        if (navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {}
-      }
-
-      function playChime(freq = 880, dur = 0.09) {
+      function copyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
         try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          const ctx = state.audioCtx || new AC();
-          if (ctx.state === 'suspended') ctx.resume();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.08, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + dur);
-        } catch (_) {}
-      }
-
-      /* ----------------------------------------------------------------
-       * 2. REAL MULTI-LENS ANDROID CAMERA2 ENUMERATION ENGINE
-       * ---------------------------------------------------------------- */
-      async function enumerateAndClassifyCameras() {
-        try {
-          const devs = await navigator.mediaDevices.enumerateDevices();
-          state.allVideoDevices = devs.filter(d => d.kind === 'videoinput');
-          state.rearCameras = [];
-          state.frontCameras = [];
-
-          state.allVideoDevices.forEach((d, idx) => {
-            const lbl = (d.label || `Camera ${idx}`).toLowerCase();
-            if (lbl.includes('front') || lbl.includes('user') || /camera2\s+[13]\b/.test(lbl)) {
-              state.frontCameras.push(d);
-            } else if (lbl.includes('back') || lbl.includes('rear') || lbl.includes('environment') || /camera2\s+[024]\b/.test(lbl)) {
-              state.rearCameras.push(d);
-            } else {
-              // Fallback: first camera is usually rear on Android
-              if (idx === 0) state.rearCameras.push(d);
-              else state.frontCameras.push(d);
-            }
-          });
-
-          renderLensInspector();
-          updateLensPillsUI();
-        } catch (_) {}
-      }
-
-      function renderLensInspector() {
-        const list = $('lensInspectorList');
-        if (!state.allVideoDevices.length) {
-          list.innerHTML = `<div class="text-zinc-500">No cameras enumerated.</div>`;
-          return;
+          document.execCommand('copy');
+          toast('Copied to clipboard');
+        } catch (_) {
+          toast('Copy failed — select manually');
         }
-        list.innerHTML = '';
-        state.allVideoDevices.forEach((d, i) => {
-          const isCurrent = d.deviceId === state.activeDeviceId;
-          const row = document.createElement('div');
-          row.className = 'flex items-center justify-between gap-2 p-1.5 rounded-lg bg-white/5';
-          row.innerHTML = `
-            <span class="truncate ${isCurrent ? 'text-amber-400 font-bold' : 'text-zinc-300'}">${d.label || 'Camera ' + i}</span>
-            <button class="px-2 py-0.5 rounded ${isCurrent ? 'bg-amber-500 text-black font-bold' : 'bg-white/10 text-zinc-200'} shrink-0">${isCurrent ? 'ACTIVE' : 'USE'}</button>
-          `;
-          row.querySelector('button').onclick = () => {
-            if (state.isRecording) return toast('Stop recording first', 'warn');
-            initCamera(d.deviceId);
-          };
-          list.appendChild(row);
-        });
+        ta.remove();
       }
 
-      function updateLensPillsUI() {
-        const hasHwUwZoom = state.capabilities.zoom && state.capabilities.zoom.min <= 0.6;
-        const hasSecondRear = state.rearCameras.length > 1;
-        const p05 = $('pill05');
-        if (state.facingMode === 'user') {
-          p05.classList.add('hidden');
-        } else {
-          p05.classList.remove('hidden');
-          p05.textContent = (hasHwUwZoom || hasSecondRear) ? '0.5x' : '0.5x';
-          p05.classList.toggle('opacity-50', !(hasHwUwZoom || hasSecondRear));
-        }
+      function isMobileDevice() {
+        return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
       }
 
-      async function handleLensTap(lensVal) {
-        haptic(12);
-        if (lensVal === 0.5) {
-          // 1) Try hardware zoom < 1.0
-          if (state.capabilities.zoom && state.capabilities.zoom.min <= 0.6) {
-            setZoom(state.capabilities.zoom.min);
-            highlightLensPill('0.5');
-            return;
-          }
-          // 2) Try secondary physical rear camera (Android Camera2 ultrawide)
-          if (state.rearCameras.length > 1) {
-            const altRear = state.rearCameras.find(d => d.deviceId !== state.activeDeviceId) || state.rearCameras[1];
-            if (altRear) {
-              toast('Switching to HW Ultrawide...', 'info', 1800);
-              await initCamera(altRear.deviceId);
-              highlightLensPill('0.5');
-              return;
-            }
-          }
-          // 3) Clear, honest Motorola / Android Chrome firmware message
-          toast('Motorola restricts the 0.5x lens in browsers (only 1 rear camera exposed). Staying at widest 1.0x native FOV.', 'warn', 3800);
-          setZoom(1.0);
-          highlightLensPill('1');
-          return;
-        }
-
-        // If returning to 1x from a secondary ultrawide deviceId, switch back to main rear OIS lens
-        if (lensVal === 1 && state.rearCameras.length > 1 && state.activeDeviceId !== state.rearCameras[0].deviceId && state.facingMode === 'environment') {
-          await initCamera(state.rearCameras[0].deviceId);
-        }
-        setZoom(lensVal);
-        highlightLensPill(String(lensVal));
+      function generateRoomCode() {
+        return String(Math.floor(1000 + Math.random() * 9000));
       }
 
-      function highlightLensPill(val) {
-        document.querySelectorAll('.lens-pill').forEach(b => {
-          const active = b.dataset.lens === val;
-          b.className = active
-            ? 'lens-pill px-2.5 h-7 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-black transition'
-            : 'lens-pill px-2.5 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition';
+      function getPairUrl(code) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('mode', 'phone');
+        url.searchParams.set('room', code);
+        return url.toString();
+      }
+
+      function cleanupAll() {
+        if (state.statsTimer) { clearInterval(state.statsTimer); state.statsTimer = null; }
+        if (state.vuTimer) { clearInterval(state.vuTimer); state.vuTimer = null; }
+        if (state.demoTimer) { clearInterval(state.demoTimer); state.demoTimer = null; }
+        if (state.isRecording) stopLaptopRecording();
+        if (state.mediaCall) { try { state.mediaCall.close(); } catch (_) {} state.mediaCall = null; }
+        if (state.dataConn) { try { state.dataConn.close(); } catch (_) {} state.dataConn = null; }
+        if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
+        if (state.phoneStream) {
+          state.phoneStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+          state.phoneStream = null;
+          state.phoneTrack = null;
+        }
+        if (state.remoteStream) {
+          state.remoteStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+          state.remoteStream = null;
+        }
+        if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
+        if (state.audioCtx) { state.audioCtx.close().catch(() => {}); state.audioCtx = null; state.analyser = null; }
+        $('phonePreview').srcObject = null;
+        $('remoteVideo').srcObject = null;
+      }
+
+      function showView(viewId) {
+        ['landingView', 'phoneView', 'laptopView'].forEach(id => {
+          $(id).classList.toggle('hidden', id !== viewId);
         });
       }
 
       /* ----------------------------------------------------------------
-       * 3. CAMERA INIT (NATIVE 1080p DIRECT HW, resizeMode: 'none')
+       * 3. PHONE CAMERA SENDER (ULTRA-LOW HEAT FOR MOTO G54 5G)
        * ---------------------------------------------------------------- */
-      function stopAllTracks() {
-        stopCinemaLoop();
-        if (state.demoTimerId) { clearInterval(state.demoTimerId); state.demoTimerId = null; }
-        if (state.stream) {
-          state.stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
-          state.stream = null;
-          state.videoTrack = null;
-        }
-        videoEl.srcObject = null;
+      async function enterPhoneMode(prefillRoom = '') {
+        cleanupAll();
+        state.role = 'phone';
+        showView('phoneView');
+        if (prefillRoom) $('inputRoomCode').value = prefillRoom;
+        setPhoneStatus('READY', 'amber');
+        await startPhoneCamera();
       }
 
-      function getAudioConstraints() {
-        if (state.audioMode === 'raw') {
-          return { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000 };
-        }
-        if (state.audioMode === 'outdoor') {
-          return { echoCancellation: false, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 };
-        }
-        // Default: VLOG CLEAN
-        return { echoCancellation: false, noiseSuppression: true, autoGainControl: false, sampleRate: 48000 };
+      function setPhoneStatus(text, color) {
+        $('phoneStatusText').textContent = text;
+        $('phoneStatusDot').className = `dot dot-${color}`;
       }
 
-      async function initCamera(deviceId = null) {
-        stopAllTracks();
-        state.isDemoMode = false;
-
+      async function startPhoneCamera(deviceId = null) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          $('welcomeReason').textContent = 'Camera API requires HTTPS on mobile browsers. Launch the Demo Vlog Feed to test all features.';
-          $('welcomeModal').classList.remove('hidden');
+          toast('Camera requires HTTPS on mobile browsers');
+          return null;
+        }
+        const q = QUALITY_MAP[state.phoneQuality] || QUALITY_MAP['1080p30'];
+        const vCons = {
+          width: { ideal: q.w },
+          height: { ideal: q.h },
+          frameRate: { ideal: q.fps }
+        };
+        if (deviceId) vCons.deviceId = { exact: deviceId };
+        else vCons.facingMode = { ideal: state.phoneFacing };
+
+        try {
+          const newStream = await navigator.mediaDevices.getUserMedia({
+            video: vCons,
+            audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: true }
+          });
+
+          // If already in a live WebRTC call, seamlessly replace track without dropping!
+          const newVideoTrack = newStream.getVideoTracks()[0];
+          if (state.mediaCall && state.mediaCall.peerConnection) {
+            const sender = state.mediaCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) await sender.replaceTrack(newVideoTrack);
+          }
+
+          if (state.phoneStream) {
+            state.phoneStream.getTracks().forEach(t => {
+              if (t !== newVideoTrack) try { t.stop(); } catch (_) {}
+            });
+          }
+
+          state.phoneStream = newStream;
+          state.phoneTrack = newVideoTrack;
+          state.phoneDeviceId = newVideoTrack.getSettings?.().deviceId || deviceId || '';
+          $('phonePreview').srcObject = newStream;
+          $('phonePreview').play().catch(() => {});
+
+          const st = newVideoTrack.getSettings ? newVideoTrack.getSettings() : {};
+          $('phoneSpecText').textContent = `${st.width || q.w}×${st.height || q.h} · ${Math.round(st.frameRate || q.fps)}fps · HW DIRECT`;
+
+          await sendPhoneCapabilities();
+          return newStream;
+        } catch (err) {
+          toast(`Camera error: ${err.name || err.message}`);
+          return null;
+        }
+      }
+
+      async function sendPhoneCapabilities() {
+        if (!state.dataConn || !state.dataConn.open || !state.phoneTrack) return;
+        let devices = [];
+        try {
+          const all = await navigator.mediaDevices.enumerateDevices();
+          devices = all.filter(d => d.kind === 'videoinput').map((d, i) => ({
+            deviceId: d.deviceId,
+            label: d.label || `Camera ${i + 1}`
+          }));
+        } catch (_) {}
+
+        let caps = {};
+        if (state.phoneTrack.getCapabilities) {
+          try {
+            const c = state.phoneTrack.getCapabilities();
+            caps = {
+              zoom: c.zoom ? { min: c.zoom.min, max: c.zoom.max, step: c.zoom.step || 0.1 } : null,
+              exposureCompensation: c.exposureCompensation ? { min: c.exposureCompensation.min, max: c.exposureCompensation.max, step: c.exposureCompensation.step || 0.2 } : null,
+              torch: Boolean(c.torch)
+            };
+          } catch (_) {}
+        }
+
+        state.dataConn.send({
+          type: 'capabilities',
+          devices,
+          activeDeviceId: state.phoneDeviceId,
+          quality: state.phoneQuality,
+          caps
+        });
+      }
+
+      async function connectPhoneToLaptop() {
+        const code = $('inputRoomCode').value.trim();
+        if (!/^\d{4}$/.test(code)) {
+          toast('Enter a valid 4-digit Room Code');
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          toast('PeerJS library failed to load');
+          return;
+        }
+        if (!state.phoneStream) {
+          const ok = await startPhoneCamera();
+          if (!ok) return;
+        }
+
+        setPhoneStatus('CONNECTING...', 'amber');
+        const targetId = `cineweblink-${code}`;
+
+        if (state.peer) { try { state.peer.destroy(); } catch (_) {} }
+        state.peer = new Peer();
+
+        state.peer.on('open', async () => {
+          // 1. Open DataChannel for remote control
+          const conn = state.peer.connect(targetId, { reliable: true });
+          state.dataConn = conn;
+          conn.on('open', () => {
+            sendPhoneCapabilities();
+            toast('Control channel linked');
+          });
+          conn.on('data', handleRemoteCommand);
+          conn.on('close', () => {
+            toast('Laptop disconnected');
+            disconnectPhone();
+          });
+
+          // 2. Call Laptop with raw zero-copy MediaStream
+          const call = state.peer.call(targetId, state.phoneStream);
+          state.mediaCall = call;
+
+          setPhoneStatus(`LIVE · ROOM ${code}`, 'emerald');
+          $('phoneConnectBox').classList.add('hidden');
+          $('phoneLiveBox').classList.remove('hidden');
+
+          // Request Screen Wake Lock
+          if ('wakeLock' in navigator) {
+            try {
+              state.wakeLock = await navigator.wakeLock.request('screen');
+              $('phoneWakeText').textContent = 'WAKE LOCK: ON';
+            } catch (_) {}
+          }
+        });
+
+        state.peer.on('error', (err) => {
+          toast(`Connection error: ${err.type || err.message}`);
+          setPhoneStatus('ERROR', 'red');
+        });
+      }
+
+      function disconnectPhone() {
+        if (state.mediaCall) { try { state.mediaCall.close(); } catch (_) {} state.mediaCall = null; }
+        if (state.dataConn) { try { state.dataConn.close(); } catch (_) {} state.dataConn = null; }
+        if (state.peer) { try { state.peer.destroy(); } catch (_) {} state.peer = null; }
+        if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
+        $('phoneWakeText').textContent = 'WAKE LOCK: OFF';
+        setPhoneBlackout(false);
+        setPhoneStatus('READY', 'amber');
+        $('phoneConnectBox').classList.remove('hidden');
+        $('phoneLiveBox').classList.add('hidden');
+      }
+
+      function setPhoneBlackout(on) {
+        state.phoneBlackout = on;
+        $('phoneBlackout').classList.toggle('hidden', !on);
+        if (state.dataConn && state.dataConn.open) {
+          state.dataConn.send({ type: 'blackoutState', on });
+        }
+      }
+
+      async function applyPhoneConstraint(obj) {
+        if (!state.phoneTrack || !state.phoneTrack.applyConstraints) return false;
+        try {
+          await state.phoneTrack.applyConstraints({ advanced: [obj] });
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function handleRemoteCommand(cmd) {
+        if (!cmd || !cmd.type) return;
+        switch (cmd.type) {
+          case 'switchCamera':
+            if (cmd.deviceId) {
+              await startPhoneCamera(cmd.deviceId);
+              toast('Laptop switched camera lens');
+            } else {
+              state.phoneFacing = state.phoneFacing === 'environment' ? 'user' : 'environment';
+              await startPhoneCamera();
+              toast(`Laptop flipped to ${state.phoneFacing === 'user' ? 'Front' : 'Rear'}`);
+            }
+            break;
+          case 'setZoom':
+            await applyPhoneConstraint({ zoom: cmd.value });
+            toast(`Laptop zoom: ${Number(cmd.value).toFixed(1)}x`);
+            break;
+          case 'setExposure':
+            await applyPhoneConstraint({ exposureCompensation: cmd.value });
+            toast(`Laptop EV: ${Number(cmd.value).toFixed(1)}`);
+            break;
+          case 'setTorch':
+            state.phoneTorch = Boolean(cmd.on);
+            await applyPhoneConstraint({ torch: state.phoneTorch });
+            toast(`Laptop torch: ${state.phoneTorch ? 'ON' : 'OFF'}`);
+            break;
+          case 'setQuality':
+            if (QUALITY_MAP[cmd.quality]) {
+              state.phoneQuality = cmd.quality;
+              await startPhoneCamera(state.phoneDeviceId || null);
+              toast(`Laptop set quality: ${cmd.quality}`);
+            }
+            break;
+          case 'setBlackout':
+            setPhoneBlackout(Boolean(cmd.on));
+            break;
+        }
+      }
+
+      /* ----------------------------------------------------------------
+       * 4. LAPTOP RECEIVER STUDIO MONITOR
+       * ---------------------------------------------------------------- */
+      function enterLaptopMode() {
+        cleanupAll();
+        state.role = 'laptop';
+        showView('laptopView');
+
+        if (typeof Peer === 'undefined') {
+          toast('PeerJS failed to load — check internet connection');
           return;
         }
 
-        const wMap = { 720: 1280, 1080: 1920, 2160: 3840 };
-        const reqW = wMap[state.resHeight] || 1920;
-        const reqH = state.resHeight;
+        state.roomCode = generateRoomCode();
+        $('topRoomCode').textContent = state.roomCode;
+        $('bigRoomCode').textContent = state.roomCode;
+        renderQrCode(getPairUrl(state.roomCode));
+        $('waitingOverlay').classList.remove('hidden');
+        setLaptopStatus('WAITING FOR PHONE', 'amber');
+        setRemoteControlsEnabled(false);
 
-        const vConstraints = {
-          width: { ideal: reqW },
-          height: { ideal: reqH },
-          frameRate: { ideal: state.fps },
-          resizeMode: 'none'
-        };
-        if (deviceId) vConstraints.deviceId = { exact: deviceId };
-        else vConstraints.facingMode = { ideal: state.facingMode };
+        const peerId = `cineweblink-${state.roomCode}`;
+        state.peer = new Peer(peerId);
 
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: vConstraints,
-            audio: getAudioConstraints()
-          });
-          state.stream = stream;
-          state.videoTrack = stream.getVideoTracks()[0];
-          const settings = state.videoTrack.getSettings ? state.videoTrack.getSettings() : {};
-          state.activeDeviceId = settings.deviceId || deviceId || null;
-          if (settings.facingMode) state.facingMode = settings.facingMode;
-
-          videoEl.srcObject = stream;
-          await videoEl.play().catch(() => {});
-
-          inspectCapabilities();
-          await enumerateAndClassifyCameras();
-          setupAudioMeter(stream);
-          syncPipelineUI();
-          startThermalFpsGuard();
-          $('welcomeModal').classList.add('hidden');
-
-          // Check if 4K was requested but hardware capped at 1080p (Moto G54)
-          if (state.resHeight === 2160 && settings.height && settings.height < 1800) {
-            toast(`Hardware capped at ${settings.width}×${settings.height} (no native 4K). Using crisp native 1080p.`, 'warn', 3200);
-          } else {
-            toast(`Active: ${settings.width || reqW}×${settings.height || reqH} @ ${Math.round(settings.frameRate || state.fps)}fps`, 'ok', 1800);
-          }
-        } catch (err) {
-          $('welcomeReason').textContent = `Camera unavailable (${err.name || 'Blocked'}). Tap Enable Camera or launch the Demo Vlog Feed.`;
-          $('welcomeModal').classList.remove('hidden');
-        }
-      }
-
-      function inspectCapabilities() {
-        state.capabilities = {};
-        if (state.videoTrack && state.videoTrack.getCapabilities) {
-          try { state.capabilities = state.videoTrack.getCapabilities() || {}; } catch (_) {}
-        }
-        const c = state.capabilities;
-        $('badgeEv').textContent = c.exposureCompensation ? 'HW' : 'SIM';
-        $('badgeIso').textContent = c.iso ? 'HW' : 'SIM';
-        $('badgeWb').textContent = c.colorTemperature ? 'HW' : 'SIM';
-        $('badgeFocus').textContent = c.focusDistance ? 'HW' : 'SIM';
-        $('btnTorch').classList.toggle('opacity-40', !c.torch);
-      }
-
-      async function applyConstraint(obj) {
-        if (!state.videoTrack || !state.videoTrack.applyConstraints) return false;
-        try { await state.videoTrack.applyConstraints({ advanced: [obj] }); return true; }
-        catch (_) { return false; }
-      }
-
-      /* ----------------------------------------------------------------
-       * 4. THERMAL GUARD (1Hz SAMPLED, ZERO RENDER OVERHEAD)
-       * ---------------------------------------------------------------- */
-      function startThermalFpsGuard() {
-        if (state.rvfcActive || !('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
-        state.rvfcActive = true;
-        state.frameCount = 0;
-        state.lastFpsTs = performance.now();
-        state.lowFpsStreak = 0;
-
-        const onFrame = (now) => {
-          if (!state.stream || state.isDemoMode) { state.rvfcActive = false; return; }
-          state.frameCount++;
-          const elapsed = now - state.lastFpsTs;
-          if (elapsed >= 1000) {
-            const actualFps = Math.round((state.frameCount * 1000) / elapsed);
-            state.frameCount = 0;
-            state.lastFpsTs = now;
-            $('liveFpsText').textContent = `${actualFps}fps`;
-
-            const target = state.mode === 'cinema' ? 24 : state.fps;
-            const dot = $('thermalDot'), st = $('thermalStatus');
-
-            if (actualFps < target * 0.8) {
-              state.lowFpsStreak++;
-              dot.className = 'w-1.5 h-1.5 rounded-full bg-red-500';
-              st.textContent = 'THROTTLING';
-              st.className = 'text-red-400';
-              if (state.lowFpsStreak >= 4) {
-                $('thermalBanner').classList.remove('hidden');
-              }
-            } else if (actualFps < target * 0.92) {
-              state.lowFpsStreak = 0;
-              dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
-              st.textContent = 'WARM';
-              st.className = 'text-amber-400';
-            } else {
-              state.lowFpsStreak = 0;
-              dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
-              st.textContent = 'COOL';
-              st.className = 'text-emerald-400';
-            }
-          }
-          videoEl.requestVideoFrameCallback(onFrame);
-        };
-        videoEl.requestVideoFrameCallback(onFrame);
-      }
-
-      /* ----------------------------------------------------------------
-       * 5. LOW-HEAT CINEMA LITE WEBGL2 ENGINE (540p, 24fps CAPPED)
-       * ---------------------------------------------------------------- */
-      const VS_QUAD = `#version 300 es
-        in vec2 a_pos; out vec2 v_uv;
-        void main() { v_uv = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }`;
-
-      const FS_P1 = `#version 300 es
-        precision mediump float; in vec2 v_uv; out vec4 outColor;
-        uniform sampler2D u_video; uniform vec2 u_texel; uniform float u_blur;
-        void main() {
-          vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
-          vec3 acc = vec3(0.0); float wSum = 0.0;
-          for (int i = -3; i <= 3; i++) {
-            float fi = float(i);
-            vec3 s = texture(u_video, clamp(uv + vec2(fi * u_blur * 2.4 * u_texel.x, 0.0), 0.002, 0.998)).rgb;
-            float w = 1.0 - abs(fi) * 0.16;
-            acc += s * w; wSum += w;
-          }
-          outColor = vec4(acc / wSum, 1.0);
-        }`;
-
-      const FS_P2 = `#version 300 es
-        precision mediump float; in vec2 v_uv; out vec4 outColor;
-        uniform sampler2D u_video; uniform sampler2D u_half; uniform vec2 u_halfTexel; uniform float u_blur;
-        void main() {
-          vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
-          vec3 sharp = texture(u_video, uv).rgb;
-          vec3 acc = vec3(0.0); float wSum = 0.0;
-          for (int i = -3; i <= 3; i++) {
-            float fi = float(i);
-            vec3 s = texture(u_half, clamp(v_uv + vec2(0.0, fi * u_blur * 2.4 * u_halfTexel.y), 0.002, 0.998)).rgb;
-            float w = 1.0 - abs(fi) * 0.16;
-            acc += s * w; wSum += w;
-          }
-          vec3 blurred = acc / wSum;
-          float d = length((uv - vec2(0.5, 0.48)) * vec2(1.0, 0.72));
-          float coc = smoothstep(0.18, 0.46, d);
-          outColor = vec4(mix(sharp, blurred, coc), 1.0);
-        }`;
-
-      function initWebGL2() {
-        const gl = glCanvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
-        if (!gl) return false;
-        const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); return sh; };
-        const link = (vs, fs) => {
-          const p = gl.createProgram();
-          gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
-          gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
-          gl.linkProgram(p);
-          return p;
-        };
-        state.prog1 = link(VS_QUAD, FS_P1);
-        state.prog2 = link(VS_QUAD, FS_P2);
-        const vbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
-        [state.prog1, state.prog2].forEach(p => {
-          const loc = gl.getAttribLocation(p, 'a_pos');
-          gl.enableVertexAttribArray(loc);
-          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        state.peer.on('open', () => {
+          toast(`Studio ready — Room ${state.roomCode}`);
         });
-        const mkTex = () => {
-          const t = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, t);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          return t;
-        };
-        state.texVideo = mkTex();
-        state.texHalf = mkTex();
-        state.fboHalf = gl.createFramebuffer();
-        state.gl = gl;
-        state.glReady = true;
-        return true;
+
+        // Incoming DataChannel from Phone
+        state.peer.on('connection', (conn) => {
+          state.dataConn = conn;
+          conn.on('data', handlePhoneMessage);
+          conn.on('close', onPhoneDisconnected);
+        });
+
+        // Incoming WebRTC Video/Audio Call from Phone
+        state.peer.on('call', (call) => {
+          state.mediaCall = call;
+          call.answer(); // Receive-only on laptop
+          call.on('stream', (remoteStream) => {
+            attachLaptopStream(remoteStream, 'LIVE WEBRTC');
+            startWebRtcStatsPolling(call.peerConnection);
+          });
+          call.on('close', onPhoneDisconnected);
+        });
+
+        state.peer.on('error', (err) => {
+          toast(`Signaling: ${err.type || err.message}`);
+        });
       }
 
-      function startCinemaLoop() {
-        if (state.cinemaTimerId || !state.glReady) return;
-        // Strict 24fps cap (~42ms) so IMG BXM-8-256 GPU never overheats or staggers
-        state.cinemaTimerId = setInterval(() => {
-          const src = state.isDemoMode ? demoCanvas : videoEl;
-          const sw = state.isDemoMode ? demoCanvas.width : videoEl.videoWidth;
-          const sh = state.isDemoMode ? demoCanvas.height : videoEl.videoHeight;
-          if (!sw || !sh) return;
+      function onPhoneDisconnected() {
+        if (state.role !== 'laptop') return;
+        setLaptopStatus('WAITING FOR PHONE', 'amber');
+        setRemoteControlsEnabled(false);
+        $('waitingOverlay').classList.remove('hidden');
+        $('statRes').textContent = '--';
+        $('statFps').textContent = '--';
+        $('statBitrate').textContent = '--';
+        $('statRtt').textContent = '--';
+        toast('Phone disconnected — ready to reconnect');
+      }
 
-          const targetH = 540;
-          const scale = sh > targetH ? targetH / sh : 1;
-          const w = Math.round(sw * scale), h = Math.round(sh * scale);
-          if (glCanvas.width !== w || glCanvas.height !== h) {
-            glCanvas.width = w; glCanvas.height = h;
-            state.fboW = w >> 1; state.fboH = h >> 1;
-            const gl = state.gl;
-            gl.bindTexture(gl.TEXTURE_2D, state.texHalf);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, state.fboW, state.fboH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, state.fboHalf);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, state.texHalf, 0);
+      function renderQrCode(url) {
+        const box = $('qrContainer');
+        box.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          new QRCode(box, { text: url, width: 164, height: 164, colorDark: '#0B0D11', colorLight: '#FFFFFF' });
+        } else {
+          box.innerHTML = `<div class="mono" style="color:#000; font-size:11px;">Enter Room ${state.roomCode} on phone</div>`;
+        }
+      }
+
+      function setLaptopStatus(text, color) {
+        $('laptopStatusText').textContent = text;
+        $('laptopStatusDot').className = `dot dot-${color}`;
+      }
+
+      function attachLaptopStream(stream, statusLabel) {
+        state.remoteStream = stream;
+        const vid = $('remoteVideo');
+        vid.srcObject = stream;
+        vid.muted = true; // Muted by default to prevent feedback
+        vid.play().catch(() => {});
+        $('waitingOverlay').classList.add('hidden');
+        setLaptopStatus(statusLabel, 'emerald');
+        setupLaptopAudioVu(stream);
+      }
+
+      function sendToPhone(cmd) {
+        if (state.dataConn && state.dataConn.open) {
+          state.dataConn.send(cmd);
+        } else if (state.role === 'demo') {
+          toast(`Demo mode: ${cmd.type} simulated`);
+        }
+      }
+
+      function handlePhoneMessage(msg) {
+        if (!msg || !msg.type) return;
+        if (msg.type === 'capabilities') {
+          setRemoteControlsEnabled(true);
+          const sel = $('remoteLensSelect');
+          sel.innerHTML = '';
+          (msg.devices || []).forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d.deviceId;
+            opt.textContent = d.label;
+            if (d.deviceId === msg.activeDeviceId) opt.selected = true;
+            sel.appendChild(opt);
+          });
+
+          // Zoom capability
+          const zSl = $('sliderRemoteZoom');
+          if (msg.caps && msg.caps.zoom) {
+            zSl.disabled = false;
+            zSl.min = msg.caps.zoom.min;
+            zSl.max = msg.caps.zoom.max;
+            zSl.step = msg.caps.zoom.step || 0.1;
+          } else {
+            zSl.disabled = true;
           }
 
-          const gl = state.gl;
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, state.texVideo);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+          // Exposure capability
+          const eSl = $('sliderRemoteEv');
+          if (msg.caps && msg.caps.exposureCompensation) {
+            eSl.disabled = false;
+            eSl.min = msg.caps.exposureCompensation.min;
+            eSl.max = msg.caps.exposureCompensation.max;
+            eSl.step = msg.caps.exposureCompensation.step || 0.2;
+          } else {
+            eSl.disabled = true;
+          }
 
-          // Pass 1
-          gl.bindFramebuffer(gl.FRAMEBUFFER, state.fboHalf);
-          gl.viewport(0, 0, state.fboW, state.fboH);
-          gl.useProgram(state.prog1);
-          gl.uniform1i(gl.getUniformLocation(state.prog1, 'u_video'), 0);
-          gl.uniform2f(gl.getUniformLocation(state.prog1, 'u_texel'), 1 / state.fboW, 1 / state.fboH);
-          gl.uniform1f(gl.getUniformLocation(state.prog1, 'u_blur'), state.blurStrength * 3.0);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-          // Pass 2
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.viewport(0, 0, w, h);
-          gl.useProgram(state.prog2);
-          gl.activeTexture(gl.TEXTURE1);
-          gl.bindTexture(gl.TEXTURE_2D, state.texHalf);
-          gl.uniform1i(gl.getUniformLocation(state.prog2, 'u_video'), 0);
-          gl.uniform1i(gl.getUniformLocation(state.prog2, 'u_half'), 1);
-          gl.uniform2f(gl.getUniformLocation(state.prog2, 'u_halfTexel'), 1 / state.fboW, 1 / state.fboH);
-          gl.uniform1f(gl.getUniformLocation(state.prog2, 'u_blur'), state.blurStrength * 3.0);
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-        }, 42);
+          $('btnRemoteTorch').disabled = !(msg.caps && msg.caps.torch);
+        } else if (msg.type === 'blackoutState') {
+          state.remoteBlackout = Boolean(msg.on);
+          $('btnRemoteBlackout').classList.toggle('btn-active', state.remoteBlackout);
+        }
       }
 
-      function stopCinemaLoop() {
-        if (state.cinemaTimerId) { clearInterval(state.cinemaTimerId); state.cinemaTimerId = null; }
-      }
-
-      function syncPipelineUI() {
-        const useCinema = state.mode === 'cinema';
-        glCanvas.classList.toggle('hidden', !useCinema);
-        videoEl.classList.toggle('hidden', useCinema);
-
-        // Mirror front preview ONLY (recording remains un-mirrored!)
-        const mirrorX = (state.facingMode === 'user' && state.mirrorFront) ? -1 : 1;
-        const digZoom = !state.capabilities.zoom ? Math.max(1, state.zoom) : 1;
-        const tf = `scaleX(${mirrorX * digZoom}) scaleY(${digZoom})`;
-        videoEl.style.transform = tf;
-        glCanvas.style.transform = tf;
-        videoEl.className = `w-full h-full object-cover look-${state.lookIdx}`;
-
-        if (useCinema) startCinemaLoop();
-        else stopCinemaLoop();
-
-        $('btnQuickPreset').textContent = `${state.resHeight === 2160 ? '4K' : state.resHeight + 'p'} · ${state.fps}`;
+      function setRemoteControlsEnabled(enabled) {
+        $('remoteConnTag').textContent = enabled ? 'LINKED' : 'OFFLINE';
+        $('remoteConnTag').style.color = enabled ? 'var(--emerald)' : 'var(--muted)';
+        $('remoteLensSelect').disabled = !enabled;
+        $('btnRemoteFlip').disabled = !enabled;
+        $('btnRemoteBlackout').disabled = !enabled;
+        document.querySelectorAll('.remote-qual').forEach(b => b.disabled = !enabled);
+        if (!enabled) {
+          $('sliderRemoteZoom').disabled = true;
+          $('sliderRemoteEv').disabled = true;
+          $('btnRemoteTorch').disabled = true;
+        }
       }
 
       /* ----------------------------------------------------------------
-       * 6. HARDWARE-FIRST H.264 CODEC NEGOTIATION & RECORDING
+       * 5. WEBRTC STATS TELEMETRY (1Hz) & AUDIO VU METER
        * ---------------------------------------------------------------- */
-      function getBestHwCodec() {
-        const list = [
-          { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', label: 'H.264 High (MP4)' },
-          { mime: 'video/mp4;codecs=avc1.4d4028,mp4a.40.2', label: 'H.264 Main (MP4)' },
-          { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', label: 'H.264 Base (MP4)' },
-          { mime: 'video/webm;codecs=h264,opus',            label: 'H.264 (WebM)' },
-          { mime: 'video/webm;codecs=vp8,opus',             label: 'VP8 (WebM)' },
-          { mime: 'video/webm;codecs=vp9,opus',             label: 'VP9 (WebM)' }
-        ];
-        if (typeof MediaRecorder === 'undefined') return { mime: null, label: 'Unsupported' };
-        for (const c of list) {
-          if (MediaRecorder.isTypeSupported(c.mime)) return c;
-        }
-        return { mime: null, label: 'Default' };
-      }
+      function startWebRtcStatsPolling(pc) {
+        if (state.statsTimer) clearInterval(state.statsTimer);
+        state.lastBytes = 0;
+        state.lastStatsTime = performance.now();
 
-      function handleShutterTap() {
-        haptic(20);
-        if (state.mode === 'photo') { takePhoto(); return; }
-        if (state.isRecording) { stopRecording(); return; }
-        if (state.countdownOn) runCountdownThenRecord();
-        else startRecording();
-      }
+        state.statsTimer = setInterval(async () => {
+          if (!pc || pc.connectionState === 'closed') return;
+          try {
+            const stats = await pc.getStats();
+            const now = performance.now();
+            let rttMs = null;
 
-      function runCountdownThenRecord() {
-        let n = 3;
-        $('countdownNum').textContent = n;
-        $('countdownOverlay').classList.remove('hidden');
-        playChime(660, 0.08);
-        const id = setInterval(() => {
-          n--;
-          if (n <= 0) {
-            clearInterval(id);
-            $('countdownOverlay').classList.add('hidden');
-            startRecording();
-          } else {
-            $('countdownNum').textContent = n;
-            playChime(660, 0.08);
-          }
+            stats.forEach(report => {
+              if (report.type === 'inbound-rtp' && report.kind === 'video') {
+                if (report.frameWidth && report.frameHeight) {
+                  $('statRes').textContent = `${report.frameWidth}×${report.frameHeight}`;
+                }
+                if (typeof report.framesPerSecond === 'number') {
+                  $('statFps').textContent = Math.round(report.framesPerSecond);
+                }
+                if (typeof report.bytesReceived === 'number') {
+                  const dt = (now - state.lastStatsTime) / 1000;
+                  if (dt > 0 && state.lastBytes > 0) {
+                    const mbps = ((report.bytesReceived - state.lastBytes) * 8) / (dt * 1000000);
+                    $('statBitrate').textContent = `${Math.max(0, mbps).toFixed(1)}M`;
+                  }
+                  state.lastBytes = report.bytesReceived;
+                  state.lastStatsTime = now;
+                }
+              }
+              if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+                rttMs = Math.round(report.currentRoundTripTime * 1000);
+              }
+            });
+            if (rttMs !== null) $('statRtt').textContent = `${rttMs}ms`;
+          } catch (_) {}
         }, 1000);
       }
 
-      async function startRecording() {
-        let recStream = state.stream;
-        if (state.mode === 'cinema') {
-          recStream = glCanvas.captureStream(24);
-          if (state.stream) state.stream.getAudioTracks().forEach(t => recStream.addTrack(t));
-        } else if (state.isDemoMode) {
-          recStream = demoCanvas.captureStream(30);
-        }
-        if (!recStream) return toast('No active stream', 'err');
-
-        const codec = getBestHwCodec();
-        const opts = {
-          videoBitsPerSecond: state.bitrate,
-          audioBitsPerSecond: 160_000
-        };
-        if (codec.mime) opts.mimeType = codec.mime;
-
-        try {
-          state.chunks = [];
-          try { state.recorder = new MediaRecorder(recStream, opts); }
-          catch (_) { state.recorder = new MediaRecorder(recStream); }
-
-          state.recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.chunks.push(e.data); };
-          state.recorder.onstop = () => {
-            const actualMime = state.recorder.mimeType || codec.mime || 'video/webm';
-            const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
-            const blob = new Blob(state.chunks, { type: actualMime });
-            const dur = Math.max(1, Math.round((performance.now() - state.recStartTs) / 1000));
-            saveClip({
-              type: 'video',
-              blob,
-              url: URL.createObjectURL(blob),
-              name: `VLOG_${Date.now().toString().slice(-6)}.${ext}`,
-              meta: `${state.resHeight}p${state.fps} · ${codec.label.split(' ')[0]} · ${dur}s`,
-              size: blob.size
-            });
-          };
-
-          state.isRecording = true;
-          state.recStartTs = performance.now();
-          state.recorder.start(1000);
-          playChime(980, 0.11);
-
-          // Lightweight 500ms recording timer
-          const pad = (n) => String(n).padStart(2, '0');
-          state.recTimerId = setInterval(() => {
-            const s = Math.floor((performance.now() - state.recStartTs) / 1000);
-            const str = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
-            $('recTimerText').textContent = str;
-            $('mobileRecTimer').textContent = str;
-            $('dimmerTimer').textContent = str;
-          }, 500);
-
-          if ('wakeLock' in navigator) try { state.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
-
-          $('btnShutter').classList.add('border-red-500');
-          $('shutterInner').className = 'w-7 h-7 rounded-md bg-red-500 transition-all duration-200';
-          $('recDot').className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
-          $('mobileRecBanner').classList.remove('hidden');
-          $('dimmerRecBadge').classList.replace('hidden', 'flex');
-        } catch (err) {
-          state.isRecording = false;
-          toast(`Record error: ${err.message}`, 'err');
-        }
-      }
-
-      function stopRecording() {
-        state.isRecording = false;
-        if (state.recorder && state.recorder.state !== 'inactive') {
-          try { state.recorder.stop(); } catch (_) {}
-        }
-        if (state.recTimerId) { clearInterval(state.recTimerId); state.recTimerId = null; }
-        if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
-        playChime(520, 0.12);
-
-        $('btnShutter').classList.remove('border-red-500');
-        $('shutterInner').className = 'w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200';
-        $('recDot').className = 'w-2 h-2 rounded-full bg-zinc-500';
-        $('recTimerText').textContent = '00:00';
-        $('mobileRecTimer').textContent = '00:00';
-        $('mobileRecBanner').classList.add('hidden');
-        $('dimmerRecBadge').classList.replace('flex', 'hidden');
-        toast('Vlog clip saved', 'ok', 1800);
-      }
-
-      function takePhoto() {
-        const src = state.mode === 'cinema' ? glCanvas : (state.isDemoMode ? demoCanvas : videoEl);
-        const w = src.videoWidth || src.width || 1920;
-        const h = src.videoHeight || src.height || 1080;
-        captureCanvas.width = w; captureCanvas.height = h;
-        captureCanvas.getContext('2d').drawImage(src, 0, 0, w, h);
-
-        const fl = $('shutterFlash');
-        fl.classList.remove('shutter-flash');
-        void fl.offsetWidth;
-        fl.classList.add('shutter-flash');
-
-        captureCanvas.toBlob((blob) => {
-          if (!blob) return;
-          saveClip({
-            type: 'photo', blob, url: URL.createObjectURL(blob),
-            name: `IMG_${Date.now().toString().slice(-6)}.jpg`,
-            meta: `${w}×${h} · JPEG`, size: blob.size
-          });
-          toast('Photo saved', 'ok', 1600);
-        }, 'image/jpeg', 0.94);
-      }
-
-      /* ----------------------------------------------------------------
-       * 7. THROTTLED 10Hz AUDIO VU METER (PAUSES WHEN MUTED)
-       * ---------------------------------------------------------------- */
-      function setupAudioMeter(stream) {
-        if (state.vuTimerId) { clearInterval(state.vuTimerId); state.vuTimerId = null; }
+      function setupLaptopAudioVu(stream) {
+        if (state.vuTimer) { clearInterval(state.vuTimer); state.vuTimer = null; }
         if (state.audioCtx) { state.audioCtx.close().catch(() => {}); state.audioCtx = null; }
-        if (!stream || !stream.getAudioTracks().length) return;
-
+        if (!stream.getAudioTracks().length) return;
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           state.audioCtx = new AC();
@@ -1330,513 +1547,403 @@
           state.analyser = state.audioCtx.createAnalyser();
           state.analyser.fftSize = 128;
           src.connect(state.analyser);
+          const buf = new Uint8Array(state.analyser.frequencyBinCount);
 
-          const buf = new Uint8Array(64);
-          state.vuTimerId = setInterval(() => {
-            if (state.micMuted || document.hidden) {
-              $('vuBarL').style.width = '4%';
-              $('vuBarR').style.width = '4%';
-              return;
-            }
+          state.vuTimer = setInterval(() => {
             state.analyser.getByteTimeDomainData(buf);
             let sum = 0;
-            for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
-            const lvl = Math.min(100, Math.max(6, Math.sqrt(sum / buf.length) * 320));
-            const col = lvl > 85 ? 'bg-red-500' : lvl > 65 ? 'bg-amber-400' : 'bg-emerald-400';
-            $('vuBarL').style.width = `${lvl}%`;
-            $('vuBarL').className = `h-full ${col}`;
-            $('vuBarR').style.width = `${lvl * 0.94}%`;
-            $('vuBarR').className = `h-full ${col}`;
-          }, 100); // Strictly 10 FPS
+            for (let i = 0; i < buf.length; i++) {
+              const v = (buf[i] - 128) / 128;
+              sum += v * v;
+            }
+            const pct = Math.min(100, Math.max(4, Math.sqrt(sum / buf.length) * 320));
+            const fill = $('laptopVuFill');
+            fill.style.width = `${pct}%`;
+            fill.style.background = pct > 85 ? 'var(--red)' : pct > 65 ? 'var(--amber)' : 'var(--emerald)';
+          }, 120);
         } catch (_) {}
       }
 
       /* ----------------------------------------------------------------
-       * 8. LIGHTWEIGHT 30FPS DEMO VLOG FEED FALLBACK
+       * 6. LOCAL LOOPBACK DEMO MODE
        * ---------------------------------------------------------------- */
-      function launchDemoFeed() {
-        stopAllTracks();
-        state.isDemoMode = true;
-        $('welcomeModal').classList.add('hidden');
-        demoCanvas.width = 1280;
-        demoCanvas.height = 720;
-        const ctx = demoCanvas.getContext('2d');
+      async function enterDemoMode() {
+        cleanupAll();
+        state.role = 'demo';
+        showView('laptopView');
+        $('topRoomCode').textContent = 'DEMO';
+        setRemoteControlsEnabled(false);
 
-        videoEl.srcObject = demoCanvas.captureStream(30);
-        videoEl.play().catch(() => {});
-        syncPipelineUI();
+        // Try laptop webcam first, fall back to synthetic animated studio feed
+        try {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            const camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            attachLaptopStream(camStream, 'LOCAL WEBCAM DEMO');
+            $('statRes').textContent = '1280×720';
+            $('statFps').textContent = '30';
+            $('statBitrate').textContent = 'LOCAL';
+            $('statRtt').textContent = '0ms';
+            toast('Using local webcam for Studio Demo');
+            return;
+          }
+        } catch (_) {}
 
-        let t = 0;
-        state.demoTimerId = setInterval(() => {
-          t += 0.04;
-          const g = ctx.createLinearGradient(0, 0, 0, 720);
-          g.addColorStop(0, '#0f172a');
-          g.addColorStop(1, '#1e293b');
+        // Synthetic Studio Test Feed
+        const c = $('demoStudioCanvas');
+        c.width = 1280;
+        c.height = 720;
+        const ctx = c.getContext('2d');
+        let f = 0;
+        const draw = () => {
+          f++;
+          const t = f * 0.04;
+          const g = ctx.createLinearGradient(0, 0, 1280, 720);
+          g.addColorStop(0, '#0F172A');
+          g.addColorStop(0.5, '#1E1B4B');
+          g.addColorStop(1, '#09090B');
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, 1280, 720);
 
-          // Animated warm studio bokeh orbs
-          for (let i = 0; i < 8; i++) {
-            const x = 160 + i * 145 + Math.sin(t + i) * 28;
-            const y = 180 + Math.cos(t * 0.8 + i) * 55;
-            ctx.fillStyle = i % 2 ? 'rgba(245,158,11,0.35)' : 'rgba(56,189,248,0.3)';
-            ctx.beginPath(); ctx.arc(x, y, 28 + (i % 3) * 14, 0, Math.PI * 2); ctx.fill();
+          for (let i = 0; i < 5; i++) {
+            const x = 220 + i * 210 + Math.sin(t + i) * 30;
+            const y = 180 + (i % 2) * 150 + Math.cos(t * 0.8 + i) * 20;
+            const rg = ctx.createRadialGradient(x, y, 5, x, y, 75);
+            rg.addColorStop(0, i % 2 ? '#F59E0B' : '#22D3EE');
+            rg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = rg;
+            ctx.beginPath();
+            ctx.arc(x, y, 75, 0, Math.PI * 2);
+            ctx.fill();
           }
 
-          // Vlogger silhouette
-          const cx = 640 + Math.sin(t * 0.6) * 24;
-          ctx.fillStyle = '#334155';
-          ctx.beginPath(); ctx.ellipse(cx, 620, 180, 150, 0, Math.PI, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#cbd5e1';
-          ctx.beginPath(); ctx.ellipse(cx, 390, 78, 96, 0, 0, Math.PI * 2); ctx.fill();
-
-          ctx.fillStyle = '#f59e0b';
-          ctx.font = 'bold 24px monospace';
-          ctx.fillText('DEMO VLOG FEED · 30FPS · MOTO G54 PROFILE', 42, 680);
-        }, 33); // 30 FPS
-        toast('Demo Vlog Feed active (30fps)', 'ok');
+          ctx.fillStyle = '#F3F4F6';
+          ctx.font = 'bold 28px monospace';
+          ctx.fillText('CINEWEB LINK · SYNTHETIC STUDIO FEED', 44, 64);
+          ctx.fillStyle = '#F59E0B';
+          ctx.font = '18px monospace';
+          ctx.fillText(`FRAME ${String(f).padStart(5, '0')} · 1280×720 · 30FPS`, 44, 98);
+        };
+        draw();
+        state.demoTimer = setInterval(draw, 33);
+        const stream = c.captureStream(30);
+        attachLaptopStream(stream, 'SYNTHETIC DEMO');
+        $('statRes').textContent = '1280×720';
+        $('statFps').textContent = '30';
+        $('statBitrate').textContent = 'LOCAL';
+        $('statRtt').textContent = '0ms';
+        toast('Synthetic Studio Feed active');
       }
 
       /* ----------------------------------------------------------------
-       * 9. TOUCH GESTURES (TAP FOCUS + EV DRAG, PINCH ZOOM, DOUBLE-TAP FLIP)
+       * 7. LAPTOP STAGE TRANSFORMS, LOOKS, RECORDING & SNAPSHOT
        * ---------------------------------------------------------------- */
-      let pinchDist = 0, pinchZoom = 1, evDrag = false, evStartY = 0, evStartVal = 0;
-      let focusTimer = null, lastTapTs = 0;
-
-      function setZoom(z) {
-        const minZ = state.capabilities.zoom?.min ?? 1.0;
-        const maxZ = state.capabilities.zoom?.max ?? 4.0;
-        state.zoom = Math.min(maxZ, Math.max(minZ, z));
-        if (state.capabilities.zoom) applyConstraint({ zoom: state.zoom });
-        else syncPipelineUI();
-
-        const p = $('zoomToastPill');
-        p.textContent = `${state.zoom.toFixed(1)}x`;
-        p.classList.remove('hidden');
-        clearTimeout(p._t);
-        p._t = setTimeout(() => p.classList.add('hidden'), 900);
+      function applyVideoStyles() {
+        const vid = $('remoteVideo');
+        const preset = LOOK_PRESETS[state.look] || LOOK_PRESETS.natural;
+        vid.style.filter = `brightness(${state.bri}%) contrast(${state.con}%) saturate(${state.sat}%) ${preset.extra}`.trim();
+        const scaleX = state.mirrored ? -1 : 1;
+        vid.style.transform = `rotate(${state.rotation}deg) scaleX(${scaleX})`;
       }
 
-      function setEv(val) {
-        state.ev = Math.max(-2, Math.min(2, val));
-        $('sliderEv').value = state.ev;
-        $('valEv').textContent = `${state.ev > 0 ? '+' : ''}${state.ev.toFixed(1)} EV`;
-        $('evDragLabel').textContent = `${state.ev > 0 ? '+' : ''}${state.ev.toFixed(1)}`;
-        $('evSunKnob').style.top = `${50 - (state.ev / 2) * 45}%`;
-        if (state.capabilities.exposureCompensation) applyConstraint({ exposureCompensation: state.ev });
+      function renderGuideSvg() {
+        const svg = $('guideSvg');
+        if (state.guideMode === 0) { svg.innerHTML = ''; return; }
+        if (state.guideMode === 1) {
+          svg.innerHTML = `
+            <line x1="33.33%" y1="0" x2="33.33%" y2="100%" stroke="rgba(255,255,255,0.28)"/>
+            <line x1="66.66%" y1="0" x2="66.66%" y2="100%" stroke="rgba(255,255,255,0.28)"/>
+            <line x1="0" y1="33.33%" x2="100%" y2="33.33%" stroke="rgba(255,255,255,0.28)"/>
+            <line x1="0" y1="66.66%" x2="100%" y2="66.66%" stroke="rgba(255,255,255,0.28)"/>`;
+        } else if (state.guideMode === 2) {
+          svg.innerHTML = `
+            <line x1="50%" y1="45%" x2="50%" y2="55%" stroke="#F59E0B" stroke-width="1.5"/>
+            <line x1="47%" y1="50%" x2="53%" y2="50%" stroke="#F59E0B" stroke-width="1.5"/>
+            <circle cx="50%" cy="50%" r="28" fill="none" stroke="rgba(245,158,11,0.5)" stroke-dasharray="4 4"/>`;
+        } else {
+          svg.innerHTML = `
+            <rect x="5%" y="5%" width="90%" height="90%" fill="none" stroke="rgba(255,255,255,0.35)" stroke-dasharray="6 4"/>
+            <rect x="10%" y="10%" width="80%" height="80%" fill="none" stroke="rgba(245,158,11,0.45)"/>`;
+        }
       }
 
-      stage.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-          pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          pinchZoom = state.zoom;
-          evDrag = false;
-        } else if (e.touches.length === 1) {
-          evDrag = true; evStartY = e.touches[0].clientY; evStartVal = state.ev;
+      function startLaptopRecording() {
+        if (!state.remoteStream) return toast('No active video stream to record');
+        const mimes = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+        const mime = mimes.find(m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || '';
+
+        try {
+          state.recChunks = [];
+          state.recorder = mime ? new MediaRecorder(state.remoteStream, { mimeType: mime }) : new MediaRecorder(state.remoteStream);
+          state.recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.recChunks.push(e.data); };
+          state.recorder.onstop = () => {
+            const actualMime = state.recorder.mimeType || mime || 'video/webm';
+            const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+            const blob = new Blob(state.recChunks, { type: actualMime });
+            const url = URL.createObjectURL(blob);
+            const name = `CineWebLink_${Date.now()}.${ext}`;
+            addClipToBin({ name, url, type: 'video' });
+            // Auto-download immediately
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.click();
+            toast(`Saved ${name}`);
+          };
+
+          state.recorder.start(1000);
+          state.isRecording = true;
+          state.recStart = Date.now();
+          $('btnRecLaptop').textContent = '■ STOP REC';
+          state.recTimerId = setInterval(() => {
+            const s = Math.floor((Date.now() - state.recStart) / 1000);
+            const p = (n) => String(n).padStart(2, '0');
+            $('recTimer').textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+          }, 500);
+        } catch (err) {
+          toast(`Record error: ${err.message}`);
         }
-      }, { passive: true });
-
-      stage.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2 && pinchDist > 0) {
-          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          setZoom(pinchZoom * (d / pinchDist));
-        } else if (e.touches.length === 1 && evDrag && !$('focusReticle').classList.contains('hidden')) {
-          const dy = evStartY - e.touches[0].clientY;
-          if (Math.abs(dy) > 10) {
-            setEv(evStartVal + dy / 90);
-            clearTimeout(focusTimer);
-          }
-        }
-      }, { passive: true });
-
-      stage.addEventListener('touchend', () => {
-        pinchDist = 0; evDrag = false;
-        if (!$('focusReticle').classList.contains('hidden')) {
-          clearTimeout(focusTimer);
-          focusTimer = setTimeout(() => $('focusReticle').classList.add('hidden'), 2400);
-        }
-      });
-
-      stage.addEventListener('click', (e) => {
-        const now = Date.now();
-        if (now - lastTapTs < 280) {
-          // Double tap -> Flip Camera
-          flipCamera();
-          lastTapTs = 0;
-          return;
-        }
-        lastTapTs = now;
-
-        const r = stage.getBoundingClientRect();
-        const x = e.clientX - r.left, y = e.clientY - r.top;
-        const ret = $('focusReticle');
-        ret.style.left = `${x}px`; ret.style.top = `${y}px`;
-        $('focusTag').textContent = state.aeAfLocked ? 'AE/AF LOCK' : 'AF';
-        ret.classList.remove('hidden', 'focus-pop');
-        void ret.offsetWidth;
-        ret.classList.add('focus-pop');
-        clearTimeout(focusTimer);
-        focusTimer = setTimeout(() => ret.classList.add('hidden'), 2600);
-
-        // Hardware pointsOfInterest if supported
-        applyConstraint({ pointsOfInterest: [{ x: x / r.width, y: y / r.height }] });
-      });
-
-      function flipCamera() {
-        if (state.isRecording) return toast('Stop recording first', 'warn');
-        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
-        initCamera();
       }
 
-      /* ----------------------------------------------------------------
-       * 10. GALLERY & PLAYBACK
-       * ---------------------------------------------------------------- */
-      function saveClip(c) {
-        c.id = Date.now() + Math.random();
-        state.clips.unshift(c);
-        renderGallery();
+      function stopLaptopRecording() {
+        state.isRecording = false;
+        if (state.recTimerId) { clearInterval(state.recTimerId); state.recTimerId = null; }
+        if (state.recorder && state.recorder.state !== 'inactive') {
+          try { state.recorder.stop(); } catch (_) {}
+        }
+        $('btnRecLaptop').textContent = '● REC TO LAPTOP';
+        $('recTimer').textContent = '00:00:00';
       }
 
-      function renderGallery() {
-        const list = $('galleryList');
-        const n = state.clips.length;
-        $('clipCountBadge').textContent = n;
-        $('clipCountBadge').classList.toggle('hidden', n === 0);
-        if (n > 0 && state.clips[0].type === 'photo') {
-          $('galleryThumbImg').src = state.clips[0].url;
-          $('galleryThumbImg').classList.remove('hidden');
-          $('galleryThumbIcon').classList.add('hidden');
-        }
-        if (!n) {
-          list.innerHTML = `<div class="text-center py-10 text-xs font-mono text-zinc-500">No clips yet. Tap Shutter to record.</div>`;
-          return;
-        }
-        list.innerHTML = '';
+      function captureSnapshot() {
+        const vid = $('remoteVideo');
+        if (!vid.videoWidth) return toast('No video frame available');
+        const c = $('snapCanvas');
+        const rot90 = state.rotation === 90 || state.rotation === 270;
+        c.width = rot90 ? vid.videoHeight : vid.videoWidth;
+        c.height = rot90 ? vid.videoWidth : vid.videoHeight;
+
+        const ctx = c.getContext('2d');
+        ctx.save();
+        ctx.filter = vid.style.filter || 'none';
+        ctx.translate(c.width / 2, c.height / 2);
+        ctx.rotate((state.rotation * Math.PI) / 180);
+        if (state.mirrored) ctx.scale(-1, 1);
+        ctx.drawImage(vid, -vid.videoWidth / 2, -vid.videoHeight / 2);
+        ctx.restore();
+
+        c.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const name = `Snap_${Date.now()}.png`;
+          addClipToBin({ name, url, type: 'photo' });
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          a.click();
+          toast('Snapshot downloaded');
+        }, 'image/png');
+      }
+
+      function addClipToBin(clip) {
+        state.clips.unshift(clip);
+        const bin = $('clipBin');
+        bin.innerHTML = '';
         state.clips.forEach(c => {
-          const mb = (c.size / (1024 * 1024)).toFixed(2);
           const row = document.createElement('div');
-          row.className = 'flex items-center gap-3 p-2 rounded-2xl bg-white/5 border border-white/10';
+          row.className = 'clip-item';
           row.innerHTML = `
-            ${c.type === 'video'
-              ? `<video src="${c.url}" muted playsinline class="w-14 h-12 rounded-xl object-cover bg-black shrink-0"></video>`
-              : `<img src="${c.url}" class="w-14 h-12 rounded-xl object-cover bg-black shrink-0" />`}
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-mono text-zinc-100 truncate">${c.name}</div>
-              <div class="text-[10px] font-mono text-zinc-400 truncate">${c.meta} · ${mb}MB</div>
+            <span class="clip-item-name">${c.name}</span>
+            <div style="display:flex; gap:4px;">
+              <button class="btn" style="padding:3px 7px;" data-play>▶</button>
+              <a class="btn" style="padding:3px 7px; text-decoration:none;" href="${c.url}" download="${c.name}">↓</a>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
-              <button data-a="play" class="p-1.5 rounded-lg bg-white/10 text-amber-400 text-xs">▶</button>
-              <button data-a="dl" class="p-1.5 rounded-lg bg-white/10 text-zinc-200 text-xs">↓</button>
-              <button data-a="sh" class="p-1.5 rounded-lg bg-white/10 text-zinc-200 text-xs">↗</button>
-              <button data-a="del" class="p-1.5 rounded-lg bg-white/10 text-red-400 text-xs">✕</button>
-            </div>`;
-          const open = () => {
+          `;
+          row.querySelector('[data-play]').onclick = () => {
             $('playerTitle').textContent = c.name;
-            $('playerBody').innerHTML = c.type === 'video'
-              ? `<video src="${c.url}" controls autoplay playsinline class="w-full max-h-[68dvh]"></video>`
-              : `<img src="${c.url}" class="w-full max-h-[68dvh] object-contain" />`;
+            $('playerContainer').innerHTML = c.type === 'video'
+              ? `<video src="${c.url}" controls autoplay style="width:100%; max-height:65dvh;"></video>`
+              : `<img src="${c.url}" style="width:100%; max-height:65dvh; object-fit:contain;" />`;
             $('playerModal').classList.remove('hidden');
           };
-          row.querySelector('[data-a="play"]').onclick = open;
-          row.querySelector('video,img').onclick = open;
-          row.querySelector('[data-a="dl"]').onclick = () => { const a = document.createElement('a'); a.href = c.url; a.download = c.name; a.click(); };
-          row.querySelector('[data-a="sh"]').onclick = async () => {
-            const f = new File([c.blob], c.name, { type: c.blob.type });
-            if (navigator.canShare && navigator.canShare({ files: [f] })) {
-              try { await navigator.share({ files: [f], title: c.name }); } catch (_) {}
-            } else toast('Use Download on this browser', 'warn');
-          };
-          row.querySelector('[data-a="del"]').onclick = () => {
-            URL.revokeObjectURL(c.url);
-            state.clips = state.clips.filter(x => x.id !== c.id);
-            renderGallery();
-          };
-          list.appendChild(row);
+          bin.appendChild(row);
         });
       }
 
       /* ----------------------------------------------------------------
-       * 11. UI WIRING (SHEETS, PRESETS, TELEPROMPTER, DIMMER, FULLSCREEN)
+       * 8. EVENT LISTENERS
        * ---------------------------------------------------------------- */
-      function openSheet(id) {
-        $('sheetBackdrop').classList.remove('hidden');
-        document.querySelectorAll('.sheet-panel').forEach(s => s.classList.add('hidden'));
-        $(id).classList.remove('hidden');
-      }
-      function closeSheets() {
-        $('sheetBackdrop').classList.add('hidden');
-        document.querySelectorAll('.sheet-panel').forEach(s => s.classList.add('hidden'));
-      }
-      $('sheetBackdrop').addEventListener('click', (e) => { if (e.target === $('sheetBackdrop')) closeSheets(); });
-      document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', closeSheets));
-      document.querySelectorAll('.tool-btn').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
-      $('btnGallery').addEventListener('click', () => openSheet('sheetGallery'));
+      // Role Selection
+      $('btnStartLaptop').onclick = enterLaptopMode;
+      $('btnStartPhone').onclick = () => enterPhoneMode('');
+      $('btnStartDemo').onclick = enterDemoMode;
 
-      // Mode Switcher
-      function setMode(m) {
-        if (state.isRecording) return toast('Stop recording first', 'warn');
-        state.mode = m;
-        document.querySelectorAll('.mode-btn').forEach(b => {
-          b.className = b.dataset.mode === m ? 'mode-btn text-amber-400 transition' : 'mode-btn text-zinc-500 transition';
-        });
-        $('cinemaBar').classList.toggle('hidden', m !== 'cinema');
-        $('floatingLensRow').classList.toggle('hidden', m === 'cinema');
-        $('shutterInner').className = m === 'photo'
-          ? 'w-[54px] h-[54px] rounded-full bg-white transition-all duration-200'
-          : 'w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200';
-        syncPipelineUI();
-      }
-      document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+      // Phone Controls
+      $('btnPhoneBack').onclick = () => { cleanupAll(); showView('landingView'); };
+      $('btnPhoneFlipLocal').onclick = () => {
+        state.phoneFacing = state.phoneFacing === 'environment' ? 'user' : 'environment';
+        startPhoneCamera();
+      };
+      $('btnPhoneConnect').onclick = connectPhoneToLaptop;
+      $('btnPhoneDisconnect').onclick = disconnectPhone;
+      $('btnCoolBlackout').onclick = () => setPhoneBlackout(true);
 
-      // Lens Pills
-      document.querySelectorAll('.lens-pill').forEach(b => b.addEventListener('click', () => handleLensTap(parseFloat(b.dataset.lens))));
-
-      // Core Action Buttons
-      $('btnShutter').addEventListener('click', handleShutterTap);
-      $('btnFlipCam').addEventListener('click', flipCamera);
-      $('btnTorch').addEventListener('click', async () => {
-        if (!state.capabilities.torch) return toast('Torch not available on this lens', 'warn');
-        state.torchOn = !state.torchOn;
-        if (await applyConstraint({ torch: state.torchOn })) $('btnTorch').classList.toggle('text-amber-400', state.torchOn);
-      });
-      $('btnQuickMute').addEventListener('click', () => {
-        state.micMuted = !state.micMuted;
-        if (state.stream) state.stream.getAudioTracks().forEach(t => t.enabled = !state.micMuted);
-        toast(state.micMuted ? 'Mic Muted' : 'Mic Active', state.micMuted ? 'warn' : 'ok', 1400);
+      // Double-tap to wake from Cool Blackout
+      let lastTap = 0;
+      $('phoneBlackout').addEventListener('click', () => {
+        const now = Date.now();
+        if (now - lastTap < 350) setPhoneBlackout(false);
+        lastTap = now;
       });
 
-      // Cool Dimmer
-      const activateDimmer = () => { closeSheets(); $('coolDimmerVeil').classList.remove('hidden'); };
-      $('btnCoolDimmer').addEventListener('click', activateDimmer);
-      $('btnSheetDimmer').addEventListener('click', activateDimmer);
-      $('coolDimmerVeil').addEventListener('click', () => $('coolDimmerVeil').classList.add('hidden'));
+      // Laptop Toolbar
+      $('btnLaptopBack').onclick = () => { cleanupAll(); showView('landingView'); };
+      $('btnRoomBadge').onclick = () => {
+        if (state.role === 'laptop') $('waitingOverlay').classList.toggle('hidden');
+      };
+      $('btnCopyPairLink').onclick = () => copyText(getPairUrl(state.roomCode));
+      $('btnHideWaiting').onclick = () => $('waitingOverlay').classList.add('hidden');
 
-      // Fullscreen Toggle
-      $('btnFullscreen').addEventListener('click', async () => {
-        const isFs = document.fullscreenElement || document.webkitFullscreenElement;
-        if (isFs) {
-          (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-          return;
+      $('btnRotate').onclick = () => {
+        state.rotation = (state.rotation + 90) % 360;
+        $('btnRotate').textContent = `↻ ${state.rotation}°`;
+        applyVideoStyles();
+      };
+      $('btnMirror').onclick = () => {
+        state.mirrored = !state.mirrored;
+        $('btnMirror').classList.toggle('btn-active', state.mirrored);
+        applyVideoStyles();
+      };
+      $('btnFitFill').onclick = () => {
+        state.fillMode = !state.fillMode;
+        $('remoteVideo').classList.toggle('fill-mode', state.fillMode);
+        $('btnFitFill').textContent = state.fillMode ? '⤢ Fill' : '⤢ Fit';
+      };
+      $('btnGuideCycle').onclick = () => {
+        state.guideMode = (state.guideMode + 1) % 4;
+        $('btnGuideCycle').classList.toggle('btn-active', state.guideMode > 0);
+        renderGuideSvg();
+      };
+      $('btnPiP').onclick = async () => {
+        const vid = $('remoteVideo');
+        try {
+          if (document.pictureInPictureElement) await document.exitPictureInPicture();
+          else if (vid.requestPictureInPicture) await vid.requestPictureInPicture();
+        } catch (_) { toast('PiP unavailable right now'); }
+      };
+      $('btnFullscreen').onclick = () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.documentElement.requestFullscreen?.().catch(() => {});
+      };
+
+      // Clean Feed (OBS Mode)
+      function toggleCleanFeed(on) {
+        document.body.classList.toggle('clean-feed', on);
+        if (on) {
+          const hint = $('cleanFeedHint');
+          hint.classList.remove('hidden');
+          setTimeout(() => hint.classList.add('hidden'), 3000);
         }
-        const el = document.documentElement;
-        if (el.requestFullscreen) {
-          try {
-            await el.requestFullscreen();
-            if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {});
-          } catch (_) { document.body.classList.toggle('clean-hud'); }
-        } else {
-          document.body.classList.toggle('clean-hud');
-        }
-      });
-      $('btnExitCleanHud').addEventListener('click', () => document.body.classList.remove('clean-hud'));
-
-      // Thermal Suggestion Banner
-      $('btnApplyCoolMode').addEventListener('click', () => {
-        $('thermalBanner').classList.add('hidden');
-        state.resHeight = 1080; state.fps = 30; state.bitrate = 8_000_000;
-        setMode('vlog');
-        initCamera(state.activeDeviceId);
-        toast('Switched to Cool Mode (1080p30 · 8Mbps)', 'ok');
-      });
-      $('btnDismissThermal').addEventListener('click', () => $('thermalBanner').classList.add('hidden'));
-
-      // 1-Tap Vlog Presets
-      document.querySelectorAll('.vpreset-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          if (state.isRecording) return toast('Stop recording first', 'warn');
-          document.querySelectorAll('.vpreset-btn').forEach(x => x.className = 'vpreset-btn p-2 rounded-xl bg-white/5 text-zinc-200 border border-white/10 font-mono text-left');
-          b.className = 'vpreset-btn p-2 rounded-xl bg-amber-500 text-black font-mono font-bold text-left';
-          const p = b.dataset.vpreset;
-          if (p === 'cool') {
-            state.resHeight = 1080; state.fps = 30; state.bitrate = 14_000_000; state.audioMode = 'vlog'; state.facingMode = 'environment';
-            setMode('vlog'); initCamera();
-          } else if (p === 'action') {
-            state.resHeight = 1080; state.fps = 60; state.bitrate = 20_000_000; state.facingMode = 'environment';
-            setMode('vlog'); initCamera();
-          } else if (p === 'selfie') {
-            state.resHeight = 1080; state.fps = 30; state.bitrate = 12_000_000; state.facingMode = 'user';
-            state.ringLightOn = true; $('ringLightOverlay').classList.remove('hidden'); $('valRingLight').textContent = 'ON';
-            setMode('vlog'); initCamera();
-          } else if (p === 'cinema') {
-            state.resHeight = 1080; state.fps = 24; state.bitrate = 12_000_000;
-            setMode('cinema');
-          }
-          closeSheets();
-        });
-      });
-
-      // Audio Modes
-      document.querySelectorAll('.audio-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          state.audioMode = b.dataset.audio;
-          document.querySelectorAll('.audio-btn').forEach(x => x.className = 'audio-btn py-2 rounded-xl bg-white/5 text-zinc-300 border border-white/10 font-mono text-[10px]');
-          b.className = 'audio-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold';
-          if (!state.isDemoMode && !state.isRecording) initCamera(state.activeDeviceId);
-        });
-      });
-
-      // Vlog Toggles & Teleprompter
-      $('btnToggleCountdown').addEventListener('click', () => {
-        state.countdownOn = !state.countdownOn;
-        $('valCountdown').textContent = state.countdownOn ? '3 SEC' : 'OFF';
-        $('valCountdown').className = state.countdownOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
-      });
-      $('btnToggleRingLight').addEventListener('click', () => {
-        state.ringLightOn = !state.ringLightOn;
-        $('ringLightOverlay').classList.toggle('hidden', !state.ringLightOn);
-        $('valRingLight').textContent = state.ringLightOn ? 'ON' : 'OFF';
-        $('valRingLight').className = state.ringLightOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
-      });
-
-      const savedScript = localStorage.getItem('cineweb_v4_tp') || '• Hey everyone! Welcome back to the channel.\n• Today we are testing 1080p zero-heat vlogging on Moto G54.\n• Don\'t forget to like & subscribe!';
-      $('tpEditor').value = savedScript;
-      $('tpTextBox').textContent = savedScript;
-      $('tpEditor').addEventListener('input', (e) => {
-        $('tpTextBox').textContent = e.target.value;
-        localStorage.setItem('cineweb_v4_tp', e.target.value);
-      });
-      $('btnToggleTeleprompter').addEventListener('click', () => {
-        state.teleprompterOn = !state.teleprompterOn;
-        $('teleprompterCard').classList.toggle('hidden', !state.teleprompterOn);
-        $('valTeleprompter').textContent = state.teleprompterOn ? 'ON' : 'OFF';
-        $('valTeleprompter').className = state.teleprompterOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
-      });
-      $('btnTpClose').addEventListener('click', () => {
-        state.teleprompterOn = false;
-        $('teleprompterCard').classList.add('hidden');
-        $('valTeleprompter').textContent = 'OFF';
-      });
-      $('btnTpScroll').addEventListener('click', () => {
-        state.tpScrolling = !state.tpScrolling;
-        $('btnTpScroll').textContent = state.tpScrolling ? 'SCROLL: ON' : 'SCROLL: OFF';
-        if (state.tpScrollTimer) { clearInterval(state.tpScrollTimer); state.tpScrollTimer = null; }
-        if (state.tpScrolling) {
-          state.tpScrollTimer = setInterval(() => { $('tpTextBox').scrollTop += 1; }, 80);
+      }
+      $('btnCleanFeed').onclick = () => toggleCleanFeed(true);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.body.classList.contains('clean-feed')) {
+          toggleCleanFeed(false);
         }
       });
 
-      // Cinema Lite Slider
-      $('sliderBlur').addEventListener('input', (e) => {
-        state.blurStrength = parseFloat(e.target.value);
-        const f = (1.4 + (1 - state.blurStrength) * 6.6).toFixed(1);
-        $('valBlur').textContent = `ƒ/${f}`;
-      });
+      $('btnObsHelp').onclick = () => $('obsModal').classList.remove('hidden');
+      $('btnCloseObs').onclick = () => $('obsModal').classList.add('hidden');
+      $('btnObsGotIt').onclick = () => $('obsModal').classList.add('hidden');
+      $('btnToggleDock').onclick = () => $('studioSidebar').classList.toggle('collapsed');
+      $('btnClosePlayer').onclick = () => {
+        $('playerModal').classList.add('hidden');
+        $('playerContainer').innerHTML = '';
+      };
 
-      // Manual Controls
-      $('btnAeAfLock').addEventListener('click', async () => {
-        state.aeAfLocked = !state.aeAfLocked;
-        $('btnAeAfLock').textContent = state.aeAfLocked ? 'LOCKED' : 'UNLOCKED';
-        $('btnAeAfLock').className = state.aeAfLocked ? 'px-3 py-1 rounded-lg bg-amber-500 font-mono text-[10px] font-bold text-black' : 'px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300';
-        const m = state.aeAfLocked ? 'manual' : 'continuous';
-        await applyConstraint({ exposureMode: m, focusMode: m });
-      });
-      $('sliderEv').addEventListener('input', (e) => setEv(parseFloat(e.target.value)));
-      $('sliderIso').addEventListener('input', (e) => {
-        state.iso = parseInt(e.target.value, 10);
-        $('valIso').textContent = `ISO ${state.iso}`;
-        if (state.capabilities.iso) applyConstraint({ iso: state.iso });
-      });
-      $('btnWbMode').addEventListener('click', () => {
-        state.wbMode = state.wbMode === 'continuous' ? 'manual' : 'continuous';
-        const m = state.wbMode === 'manual';
-        $('btnWbMode').textContent = m ? 'MWB' : 'AWB';
-        $('sliderWb').disabled = !m; $('sliderWb').classList.toggle('opacity-40', !m);
-        if (state.capabilities.whiteBalanceMode) applyConstraint({ whiteBalanceMode: state.wbMode });
-      });
-      $('sliderWb').addEventListener('input', (e) => {
-        state.wbKelvin = parseInt(e.target.value, 10);
-        $('valWb').textContent = `${state.wbKelvin}K`;
-        if (state.capabilities.colorTemperature) applyConstraint({ whiteBalanceMode: 'manual', colorTemperature: state.wbKelvin });
-      });
-      $('btnFocusMode').addEventListener('click', () => {
-        state.focusMode = state.focusMode === 'continuous' ? 'manual' : 'continuous';
-        const m = state.focusMode === 'manual';
-        $('btnFocusMode').textContent = m ? 'MF' : 'AF-C';
-        $('sliderFocus').disabled = !m; $('sliderFocus').classList.toggle('opacity-40', !m);
-        $('valFocus').textContent = m ? `${Math.round(state.focusDist * 100)}%` : 'AUTO';
-        if (state.capabilities.focusMode) applyConstraint({ focusMode: state.focusMode });
-      });
-      $('sliderFocus').addEventListener('input', (e) => {
-        state.focusDist = parseFloat(e.target.value);
-        $('valFocus').textContent = `${Math.round(state.focusDist * 100)}%`;
-        if (state.capabilities.focusDistance) applyConstraint({ focusMode: 'manual', focusDistance: state.focusDist });
-      });
+      // Audio Monitor Unmute
+      $('btnAudioUnmute').onclick = () => {
+        const vid = $('remoteVideo');
+        vid.muted = !vid.muted;
+        $('btnAudioUnmute').textContent = vid.muted ? '🔇 Muted' : '🔊 Live Audio';
+        $('btnAudioUnmute').classList.toggle('btn-active', !vid.muted);
+      };
 
-      // Look Sheet
-      document.querySelectorAll('.look-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          state.lookIdx = parseInt(b.dataset.look, 10);
-          document.querySelectorAll('.look-btn').forEach(x => x.className = 'look-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left');
-          b.className = 'look-btn p-2.5 rounded-xl bg-amber-500 text-black font-semibold text-left';
-          syncPipelineUI();
-        });
+      // Remote Phone Controls (Laptop -> Phone)
+      $('remoteLensSelect').onchange = (e) => sendToPhone({ type: 'switchCamera', deviceId: e.target.value });
+      $('btnRemoteFlip').onclick = () => sendToPhone({ type: 'switchCamera' });
+      document.querySelectorAll('.remote-qual').forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll('.remote-qual').forEach(b => b.classList.toggle('btn-active', b === btn));
+          sendToPhone({ type: 'setQuality', quality: btn.dataset.q });
+        };
       });
+      $('sliderRemoteZoom').oninput = (e) => {
+        const v = parseFloat(e.target.value);
+        $('valRemoteZoom').textContent = `${v.toFixed(1)}x`;
+        sendToPhone({ type: 'setZoom', value: v });
+      };
+      $('sliderRemoteEv').oninput = (e) => {
+        const v = parseFloat(e.target.value);
+        $('valRemoteEv').textContent = v.toFixed(1);
+        sendToPhone({ type: 'setExposure', value: v });
+      };
+      $('btnRemoteTorch').onclick = () => {
+        state.remoteTorch = !state.remoteTorch;
+        $('btnRemoteTorch').textContent = state.remoteTorch ? '⚡ Torch: ON' : '⚡ Torch: OFF';
+        $('btnRemoteTorch').classList.toggle('btn-active', state.remoteTorch);
+        sendToPhone({ type: 'setTorch', on: state.remoteTorch });
+      };
+      $('btnRemoteBlackout').onclick = () => {
+        state.remoteBlackout = !state.remoteBlackout;
+        $('btnRemoteBlackout').classList.toggle('btn-active', state.remoteBlackout);
+        sendToPhone({ type: 'setBlackout', on: state.remoteBlackout });
+      };
 
-      // Gear Sheet (Resolution, FPS, Bitrate, Grid, Leveler)
-      document.querySelectorAll('.res-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          if (state.isRecording) return toast('Stop recording first', 'warn');
-          state.resHeight = parseInt(b.dataset.res, 10);
-          document.querySelectorAll('.res-btn').forEach(x => x.className = 'res-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]');
-          b.className = 'res-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold';
-          if (!state.isDemoMode) initCamera(state.activeDeviceId);
-        });
+      // Laptop Studio Looks
+      document.querySelectorAll('.look-btn').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.look;
+          state.look = k;
+          const p = LOOK_PRESETS[k];
+          state.bri = p.bri; state.con = p.con; state.sat = p.sat;
+          $('sliderBri').value = p.bri; $('valBri').textContent = `${p.bri}%`;
+          $('sliderCon').value = p.con; $('valCon').textContent = `${p.con}%`;
+          $('sliderSat').value = p.sat; $('valSat').textContent = `${p.sat}%`;
+          document.querySelectorAll('.look-btn').forEach(b => b.classList.toggle('btn-active', b === btn));
+          applyVideoStyles();
+        };
       });
-      document.querySelectorAll('.fps-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          if (state.isRecording) return toast('Stop recording first', 'warn');
-          state.fps = parseInt(b.dataset.fps, 10);
-          document.querySelectorAll('.fps-btn').forEach(x => x.className = 'fps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]');
-          b.className = 'fps-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold';
-          if (!state.isDemoMode) initCamera(state.activeDeviceId);
-        });
-      });
-      document.querySelectorAll('.bps-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          state.bitrate = parseInt(b.dataset.bps, 10);
-          document.querySelectorAll('.bps-btn').forEach(x => x.className = 'bps-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono text-[10px]');
-          b.className = 'bps-btn py-2 rounded-xl bg-amber-500 text-black font-mono text-[10px] font-bold';
-        });
-      });
-      $('btnQuickPreset').addEventListener('click', () => openSheet('sheetGear'));
-      $('btnToggleGrid').addEventListener('click', () => {
-        state.gridOn = !state.gridOn;
-        $('valGrid').textContent = state.gridOn ? '3×3' : 'OFF';
-        $('valGrid').className = state.gridOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
-        $('gridSvg').innerHTML = state.gridOn
-          ? `<line x1="33.33%" y1="0" x2="33.33%" y2="100%" stroke="rgba(255,255,255,0.28)"/><line x1="66.66%" y1="0" x2="66.66%" y2="100%" stroke="rgba(255,255,255,0.28)"/><line x1="0" y1="33.33%" x2="100%" y2="33.33%" stroke="rgba(255,255,255,0.28)"/><line x1="0" y1="66.66%" x2="100%" y2="66.66%" stroke="rgba(255,255,255,0.28)"/>`
-          : '';
-      });
+      $('sliderBri').oninput = (e) => { state.bri = +e.target.value; $('valBri').textContent = `${state.bri}%`; applyVideoStyles(); };
+      $('sliderCon').oninput = (e) => { state.con = +e.target.value; $('valCon').textContent = `${state.con}%`; applyVideoStyles(); };
+      $('sliderSat').oninput = (e) => { state.sat = +e.target.value; $('valSat').textContent = `${state.sat}%`; applyVideoStyles(); };
+      $('btnResetLook').onclick = () => document.querySelector('.look-btn[data-look="natural"]').click();
 
-      function onDeviceOrientation(e) {
-        if (!state.levelerOn || e.gamma == null) return;
-        const tilt = Math.max(-45, Math.min(45, e.gamma));
-        const bar = $('horizonBar');
-        bar.style.transform = `rotate(${-tilt}deg)`;
-        bar.className = Math.abs(tilt) < 1.8 ? 'w-20 h-[2px] bg-emerald-400 rounded-full' : 'w-20 h-[2px] bg-amber-400 rounded-full';
-      }
-      $('btnToggleLeveler').addEventListener('click', () => {
-        state.levelerOn = !state.levelerOn;
-        $('valLeveler').textContent = state.levelerOn ? 'ON' : 'OFF';
-        $('valLeveler').className = state.levelerOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
-        $('horizonLeveler').classList.toggle('hidden', !state.levelerOn);
-        if (state.levelerOn) window.addEventListener('deviceorientation', onDeviceOrientation);
-        else window.removeEventListener('deviceorientation', onDeviceOrientation);
-      });
-
-      // Modals
-      $('btnRetryCam').addEventListener('click', () => initCamera());
-      $('btnDemoFeed').addEventListener('click', launchDemoFeed);
-      $('btnGearDemo').addEventListener('click', () => { closeSheets(); launchDemoFeed(); });
-      $('btnClosePlayer').addEventListener('click', () => { $('playerModal').classList.add('hidden'); $('playerBody').innerHTML = ''; });
+      // Laptop Recording & Snapshot
+      $('btnRecLaptop').onclick = () => {
+        if (state.isRecording) stopLaptopRecording();
+        else startLaptopRecording();
+      };
+      $('btnSnapshot').onclick = captureSnapshot;
 
       /* ----------------------------------------------------------------
-       * 12. BOOTSTRAP
+       * 9. BOOTSTRAP & URL QUERY AUTO-ROUTING
        * ---------------------------------------------------------------- */
       window.addEventListener('load', () => {
-        initWebGL2();
-        $('gearCodecBadge').textContent = getBestHwCodec().label;
-        initCamera();
+        // Highlight recommended role based on device
+        const recCard = isMobileDevice() ? $('cardPhone') : $('cardLaptop');
+        recCard.classList.add('recommended');
+        const tag = document.createElement('div');
+        tag.className = 'rec-tag';
+        tag.textContent = 'RECOMMENDED';
+        recCard.appendChild(tag);
+
+        // Auto-route if opened via QR code (?mode=phone&room=XXXX)
+        const params = new URLSearchParams(window.location.search);
+        const mode = params.get('mode');
+        const room = params.get('room') || '';
+        if (mode === 'phone') {
+          enterPhoneMode(room);
+        }
       });
     })();
   </script>
