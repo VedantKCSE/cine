@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>CineWeb Pro v3 — Mobile Cinema Camera</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0a0a0c;
+      color: #f4f4f5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+    }
+
+    /* Safe Area Insets for Notches, Dynamic Island & Home Indicator */
+    .safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(0.65rem, env(safe-area-inset-bottom)); }
+    .safe-left { padding-left: max(0.65rem, env(safe-area-inset-left)); }
+    .safe-right { padding-right: max(0.65rem, env(safe-area-inset-right)); }
+
+    /* Deep Obsidian Glassmorphism */
+    .glass {
+      background: rgba(12, 12, 14, 0.68);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+    }
+    .glass-sheet {
+      background: rgba(12, 12, 15, 0.88);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Lightweight GPU-Composited CSS LUT Filters for Zero-Copy DIRECT HW Preview */
+    .css-lut-0 { filter: none; }
+    .css-lut-1 { filter: contrast(1.12) saturate(1.18) hue-rotate(-8deg) sepia(0.12); } /* Teal & Orange */
+    .css-lut-2 { filter: contrast(1.18) saturate(1.08) sepia(0.16) brightness(0.98); }   /* Kodak 2383 */
+    .css-lut-3 { filter: contrast(0.96) saturate(0.84) brightness(1.02) hue-rotate(4deg); } /* Fuji Eterna */
+    .css-lut-4 { filter: grayscale(1) contrast(1.28) brightness(0.96); }               /* Noir B&W */
+    .css-lut-5 { filter: contrast(0.76) saturate(0.68) brightness(1.08); }             /* Flat Log-C */
+
+    /* Custom Pro Sliders */
+    input[type="range"].pro-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      outline: none;
+    }
+    input[type="range"].pro-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #0a0a0c;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+      cursor: pointer;
+    }
+
+    /* Focus Reticle Animation */
+    @keyframes focusPop {
+      0% { transform: translate(-50%, -50%) scale(1.28); opacity: 0.35; }
+      55% { transform: translate(-50%, -50%) scale(0.96); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 0.95; }
+    }
+    .focus-pop {
+      animation: focusPop 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Shutter Flash */
+    @keyframes flashFade {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    .shutter-flash {
+      animation: flashFade 0.2s ease-out forwards;
+    }
+
+    /* Pulsing Record Ring */
+    @keyframes recPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+    }
+    .rec-pulse { animation: recPulse 1.3s infinite ease-in-out; }
+
+    /* Clean HUD Mode */
+    body.clean-hud #topBar,
+    body.clean-hud #bottomDeck,
+    body.clean-hud #floatingLensRow,
+    body.clean-hud #cinematicFloatingBar,
+    body.clean-hud #histogramWidget {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.98);
+    }
+    body.clean-hud #btnExitCleanHud {
+      display: flex;
+    }
+
+    /* Hide Scrollbars */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Landscape Cinema Monitor Layout (Right-Side Thumb Deck) */
+    @media (orientation: landscape) and (max-height: 600px) {
+      #bottomDeck {
+        top: 0;
+        bottom: 0;
+        left: auto;
+        right: 0;
+        width: 7.2rem;
+        height: 100dvh;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 0.65rem 0.5rem;
+        padding-right: max(0.5rem, env(safe-area-inset-right));
+        border-top: none;
+        border-left: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      #modeCarousel {
+        flex-direction: column;
+        gap: 0.35rem;
+        margin-bottom: 0;
+      }
+      #actionRow {
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+      #toolStrip {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.3rem;
+        width: 100%;
+      }
+      #floatingLensRow {
+        bottom: 0.75rem;
+        right: 7.8rem;
+        left: auto;
+        transform: none;
+      }
+      #cinematicFloatingBar {
+        bottom: 3.5rem;
+        right: 7.8rem;
+        left: 0.75rem;
+      }
+      #topBar {
+        right: 7.2rem;
+      }
+      #sheetBackdrop {
+        right: 7.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== MAIN VIEWPORT SHELL ==================== -->
+  <div id="app" class="relative w-full h-full overflow-hidden bg-black">
+
+    <!-- ==================== VIEWFINDER STAGE ==================== -->
+    <div id="viewfinderStage" class="relative w-full h-full flex items-center justify-center overflow-hidden bg-black">
+      <!-- Zero-Copy Direct-Sensor Hardware-Composited Video -->
+      <video id="cameraVideo" class="w-full h-full object-cover transition-transform duration-100 ease-out" playsinline muted autoplay></video>
+
+      <!-- WebGL2 2-Pass GPU FX / Cinematic Canvas (Only active when needed) -->
+      <canvas id="glCanvas" class="hidden w-full h-full object-cover transition-transform duration-100 ease-out"></canvas>
+
+      <!-- Offscreen Canvases (Demo Scene, Demo Depth, Still Capture) -->
+      <canvas id="demoSourceCanvas" class="hidden"></canvas>
+      <canvas id="demoDepthCanvas" class="hidden"></canvas>
+      <canvas id="captureCanvas" class="hidden"></canvas>
+
+      <!-- Aspect Ratio Letterbox Mask -->
+      <div id="aspectMask" class="pointer-events-none absolute inset-0 z-10">
+        <div id="maskTop" class="absolute top-0 left-0 right-0 bg-black/88 transition-all duration-200" style="height:0"></div>
+        <div id="maskBottom" class="absolute bottom-0 left-0 right-0 bg-black/88 transition-all duration-200" style="height:0"></div>
+        <div id="maskLeft" class="absolute top-0 bottom-0 left-0 bg-black/88 transition-all duration-200" style="width:0"></div>
+        <div id="maskRight" class="absolute top-0 bottom-0 right-0 bg-black/88 transition-all duration-200" style="width:0"></div>
+        <div id="maskFrame" class="hidden absolute border border-white/25 transition-all duration-200"></div>
+      </div>
+
+      <!-- Composition Grid SVG -->
+      <svg id="gridSvg" class="pointer-events-none absolute inset-0 w-full h-full z-10" preserveAspectRatio="none"></svg>
+
+      <!-- Optional Horizon Leveler -->
+      <div id="horizonLeveler" class="hidden pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+        <div class="relative w-44 h-0.5 flex items-center justify-center">
+          <div class="absolute left-0 w-8 h-[1.5px] bg-white/40"></div>
+          <div class="absolute right-0 w-8 h-[1.5px] bg-white/40"></div>
+          <div id="horizonBar" class="w-20 h-[2px] bg-amber-400 rounded-full transition-colors duration-100 shadow-[0_0_8px_rgba(245,158,11,0.7)]"></div>
+        </div>
+      </div>
+
+      <!-- Tap-to-Focus Reticle + Attached Vertical Exposure (EV) Slider -->
+      <div id="focusReticle" class="hidden pointer-events-none absolute z-20" style="left:50%; top:50%;">
+        <div class="relative flex items-center gap-2.5">
+          <!-- Amber Focus Square -->
+          <div class="relative w-20 h-20">
+            <svg viewBox="0 0 80 80" class="w-full h-full text-amber-400 drop-shadow-[0_0_6px_rgba(245,158,11,0.7)]">
+              <path d="M4 20 V4 H20 M60 4 H76 V20 M76 60 V76 H60 M20 76 H4 V60" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/>
+              <circle cx="40" cy="40" r="2" fill="currentColor"/>
+            </svg>
+            <div id="focusTag" class="absolute -bottom-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-amber-500/90 text-black font-mono text-[9px] font-bold whitespace-nowrap">
+              AF
+            </div>
+          </div>
+
+          <!-- Vertical Sun / EV Indicator (Controlled by dragging vertically after tap) -->
+          <div id="evDragTrack" class="flex flex-col items-center gap-1">
+            <div class="relative w-[2px] h-24 bg-amber-400/35 rounded-full">
+              <div id="evSunKnob" class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-amber-400 text-black flex items-center justify-center shadow" style="top: 50%;">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+                </svg>
+              </div>
+            </div>
+            <span id="evDragLabel" class="font-mono text-[9px] text-amber-300 font-bold bg-black/70 px-1 rounded">0.0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Pinch-Zoom Readout Pill -->
+      <div id="zoomToastPill" class="hidden pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full glass font-mono text-xs font-bold text-amber-400">
+        1.0x
+      </div>
+
+      <!-- Shutter Flash Overlay -->
+      <div id="shutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 z-30"></div>
+    </div>
+
+    <!-- ==================== EXIT CLEAN HUD BUTTON ==================== -->
+    <button id="btnExitCleanHud" class="hidden fixed top-4 right-4 z-40 safe-top px-3 py-1.5 rounded-full glass text-xs font-mono font-semibold text-amber-400 items-center gap-1.5 active:scale-95 transition">
+      <span>SHOW HUD</span>
+    </button>
+
+    <!-- ==================== TOP COMPACT BAR ==================== -->
+    <header id="topBar" class="fixed top-0 left-0 right-0 z-30 safe-top safe-left safe-right pb-2 transition-all duration-200 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+      <div class="flex items-center justify-between gap-1.5">
+
+        <!-- Left: Resolution/FPS Quick Pill + Pipeline/Live FPS Badge -->
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button id="btnQuickResFps" class="px-2.5 py-1.5 rounded-full glass text-[11px] font-mono font-bold text-zinc-100 whitespace-nowrap active:scale-95 transition">
+            4K · 30
+          </button>
+
+          <div id="pipelinePill" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full glass text-[10px] font-mono font-bold whitespace-nowrap">
+            <span id="pipelineDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span id="pipelineText" class="text-emerald-400">DIRECT HW</span>
+            <span class="text-zinc-500">·</span>
+            <span id="liveFpsText" class="text-zinc-200">30fps</span>
+          </div>
+        </div>
+
+        <!-- Center: Recording Timer (Visible when recording or standby) -->
+        <div id="recTimerPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full glass font-mono text-xs font-bold tracking-wider text-zinc-200">
+          <span id="recDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+          <span id="recTimerText">00:00:00</span>
+        </div>
+
+        <!-- Right: Compact VU Meter + Torch + Clean HUD + Fullscreen -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Compact Horizontal Audio VU Meter -->
+          <div id="compactVu" class="flex items-center gap-1 px-2 py-1.5 rounded-full glass" title="Audio Level">
+            <div class="flex flex-col gap-[2px] w-7">
+              <div class="w-full h-[3px] bg-zinc-800 rounded-full overflow-hidden">
+                <div id="vuBarL" class="h-full bg-emerald-400 transition-all duration-75" style="width: 15%"></div>
+              </div>
+              <div class="w-full h-[3px] bg-zinc-800 rounded-full overflow-hidden">
+                <div id="vuBarR" class="h-full bg-emerald-400 transition-all duration-75" style="width: 15%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Torch -->
+          <button id="btnTorch" aria-label="Torch" class="w-8 h-8 rounded-full glass flex items-center justify-center text-zinc-200 active:scale-90 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+          </button>
+
+          <!-- Clean HUD -->
+          <button id="btnCleanHud" aria-label="Hide HUD" class="w-8 h-8 rounded-full glass flex items-center justify-center text-zinc-200 active:scale-90 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+          </button>
+
+          <!-- Fullscreen Toggle -->
+          <button id="btnFullscreen" aria-label="Fullscreen" class="w-8 h-8 rounded-full glass flex items-center justify-center text-amber-400 active:scale-90 transition">
+            <svg id="iconFsEnter" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+            </svg>
+            <svg id="iconFsExit" class="hidden w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Compact Recording Timer (Shown on narrow screens when recording) -->
+      <div id="mobileRecBanner" class="hidden sm:hidden mt-1.5 flex justify-center">
+        <div class="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-red-600/90 text-white font-mono text-[11px] font-bold tracking-wider shadow">
+          <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+          <span id="mobileRecTimer">00:00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== OPTIONAL LUMA HISTOGRAM ==================== -->
+    <div id="histogramWidget" class="hidden fixed top-16 left-3 z-20 p-2 rounded-xl glass transition-all duration-200">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[9px] font-mono text-zinc-400">LUMA</span>
+        <span id="histAvg" class="text-[9px] font-mono text-amber-400">50%</span>
+      </div>
+      <canvas id="histogramCanvas" width="112" height="40" class="block rounded bg-black/70"></canvas>
+    </div>
+
+    <!-- ==================== FLOATING CINEMATIC BAR ==================== -->
+    <div id="cinematicFloatingBar" class="hidden fixed bottom-44 left-3 right-3 z-25 flex flex-col items-center gap-2 pointer-events-none transition-all duration-200">
+      <!-- Aperture Slider Popup -->
+      <div id="aperturePopup" class="hidden pointer-events-auto w-full max-w-xs rounded-2xl glass-sheet px-4 py-2.5 shadow-2xl">
+        <div class="flex justify-between text-[11px] font-mono mb-1.5">
+          <span class="text-zinc-400">APERTURE</span>
+          <span id="aperturePopupVal" class="text-amber-400 font-bold">ƒ/2.8</span>
+        </div>
+        <input id="sliderAperture" type="range" min="0" max="6" step="1" value="2" class="pro-slider" />
+        <div class="flex justify-between text-[9px] font-mono text-zinc-500 mt-1">
+          <span>1.4</span><span>2.0</span><span>2.8</span><span>4.0</span><span>5.6</span><span>8.0</span><span>16</span>
+        </div>
+      </div>
+
+      <!-- Cinematic Pills -->
+      <div class="pointer-events-auto flex items-center gap-1.5 px-2.5 py-1.5 rounded-full glass shadow-xl">
+        <button id="btnAperturePill" class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/50 text-amber-300 font-mono text-[11px] font-bold active:scale-95 transition">
+          ƒ/2.8
+        </button>
+        <button id="btnRackFocus" class="px-2.5 py-1 rounded-full bg-amber-500 text-black font-mono text-[10px] font-bold active:scale-95 transition">
+          RACK FG↔BG
+        </button>
+        <button id="btnDepthEngine" class="px-2.5 py-1 rounded-full bg-zinc-800/90 text-zinc-200 border border-white/10 font-mono text-[10px] font-semibold active:scale-95 transition">
+          OPTICAL
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== QUICK LENS PILLS (0.5x 1x 2x 3x) ==================== -->
+    <div id="floatingLensRow" class="fixed bottom-40 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-1.5 py-1 rounded-full glass transition-all duration-200">
+      <button data-zoom="0.5" class="lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition">0.5</button>
+      <button data-zoom="1" class="lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-black transition">1x</button>
+      <button data-zoom="2" class="lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition">2x</button>
+      <button data-zoom="3" class="lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition">3x</button>
+    </div>
+
+    <!-- ==================== BOTTOM THUMB DECK ==================== -->
+    <footer id="bottomDeck" class="fixed bottom-0 left-0 right-0 z-30 safe-bottom px-4 pt-2.5 pb-2.5 glass border-t border-white/10 flex flex-col items-center gap-2.5 transition-all duration-200">
+
+      <!-- Mode Carousel: PHOTO · VIDEO · CINEMATIC -->
+      <div id="modeCarousel" class="flex items-center justify-center gap-6 text-[11px] font-mono font-bold tracking-wider">
+        <button data-mode="photo" class="mode-btn text-zinc-500 hover:text-zinc-200 transition">PHOTO</button>
+        <button data-mode="video" class="mode-btn text-amber-400 transition">VIDEO</button>
+        <button data-mode="cinematic" class="mode-btn text-zinc-500 hover:text-zinc-200 transition">CINEMATIC</button>
+      </div>
+
+      <!-- Main Action Row: Gallery | Record/Shutter | Flip Camera -->
+      <div id="actionRow" class="w-full max-w-sm flex items-center justify-between">
+        <!-- Gallery Button -->
+        <button id="btnGallery" class="relative w-12 h-12 rounded-xl bg-zinc-900/90 border border-white/15 overflow-hidden flex items-center justify-center active:scale-90 transition">
+          <img id="galleryThumbImg" class="hidden w-full h-full object-cover" alt="Last clip" />
+          <svg id="galleryThumbIcon" class="w-5 h-5 text-zinc-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+          <span id="clipCountBadge" class="hidden absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-black font-mono text-[9px] font-bold flex items-center justify-center">0</span>
+        </button>
+
+        <!-- Tactile Record / Shutter Button -->
+        <button id="btnShutter" aria-label="Record or Capture" class="w-[70px] h-[70px] rounded-full border-[3.5px] border-white/95 flex items-center justify-center active:scale-95 transition">
+          <span id="shutterInner" class="w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200"></span>
+        </button>
+
+        <!-- Flip Camera Button -->
+        <button id="btnFlipCam" aria-label="Flip Camera" class="w-12 h-12 rounded-full bg-zinc-900/90 border border-white/15 flex items-center justify-center text-zinc-200 active:scale-90 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Quick Tool Strip (4 Slide-Up Bottom Sheets) -->
+      <div id="toolStrip" class="w-full max-w-sm grid grid-cols-4 gap-2 pt-0.5">
+        <button data-sheet="sheetManual" class="tool-btn py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">
+          MANUAL
+        </button>
+        <button data-sheet="sheetLook" class="tool-btn py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">
+          LOOK
+        </button>
+        <button data-sheet="sheetAssist" class="tool-btn py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">
+          ASSIST
+        </button>
+        <button data-sheet="sheetSettings" class="tool-btn py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-mono font-semibold text-zinc-300 active:scale-95 transition">
+          SETTINGS
+        </button>
+      </div>
+    </footer>
+
+    <!-- ==================== SLIDE-UP BOTTOM SHEETS ==================== -->
+    <div id="sheetBackdrop" class="hidden fixed inset-0 z-40 bg-black/45 flex items-end justify-center p-2.5 sm:p-4">
+
+      <!-- 1. MANUAL SHEET -->
+      <section id="sheetManual" class="sheet-panel hidden w-full max-w-md rounded-3xl glass-sheet p-4 shadow-2xl max-h-[62dvh] overflow-y-auto">
+        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Manual Sensor Controls</h3>
+          <button data-close-sheet class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+
+        <div class="space-y-3.5 text-xs">
+          <!-- AE/AF Lock -->
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <span class="font-medium text-zinc-200">AE / AF Lock</span>
+            <button id="btnAeAfLock" class="px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300">UNLOCKED</button>
+          </div>
+
+          <!-- Exposure (EV) -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-zinc-300">Exposure (EV) <span id="badgeEv" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
+              <span id="valEv" class="font-mono text-amber-400">0.0 EV</span>
+            </div>
+            <input id="sliderEv" type="range" min="-2" max="2" step="0.1" value="0" class="pro-slider" />
+          </div>
+
+          <!-- ISO -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-zinc-300">ISO <span id="badgeIso" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
+              <span id="valIso" class="font-mono text-amber-400">AUTO</span>
+            </div>
+            <input id="sliderIso" type="range" min="100" max="3200" step="100" value="400" class="pro-slider" />
+          </div>
+
+          <!-- White Balance -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-zinc-300">White Balance <span id="badgeWb" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
+              <div class="flex items-center gap-2">
+                <button id="btnWbMode" class="px-2 py-0.5 rounded bg-zinc-800 font-mono text-[10px] text-amber-300">AWB</button>
+                <span id="valWb" class="font-mono text-zinc-300">5600K</span>
+              </div>
+            </div>
+            <input id="sliderWb" type="range" min="2800" max="7500" step="100" value="5600" disabled class="pro-slider opacity-40" />
+          </div>
+
+          <!-- Manual Focus -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-zinc-300">Focus <span id="badgeFocus" class="ml-1 text-[9px] font-mono text-amber-400">SIM</span></span>
+              <div class="flex items-center gap-2">
+                <button id="btnFocusMode" class="px-2 py-0.5 rounded bg-zinc-800 font-mono text-[10px] text-amber-300">AF-C</button>
+                <span id="valFocus" class="font-mono text-zinc-300">AUTO</span>
+              </div>
+            </div>
+            <input id="sliderFocus" type="range" min="0" max="1" step="0.02" value="0.5" disabled class="pro-slider opacity-40" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. LOOK (LUT) SHEET -->
+      <section id="sheetLook" class="sheet-panel hidden w-full max-w-md rounded-3xl glass-sheet p-4 shadow-2xl max-h-[62dvh] overflow-y-auto">
+        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Cinema Look & LUTs</h3>
+          <button data-close-sheet class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs mb-3.5">
+          <button data-lut="0" class="lut-btn p-2.5 rounded-xl bg-amber-500 text-black font-semibold text-left">Rec.709 Natural</button>
+          <button data-lut="1" class="lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Teal & Orange</button>
+          <button data-lut="2" class="lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Kodak 2383</button>
+          <button data-lut="3" class="lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Fuji Eterna</button>
+          <button data-lut="4" class="lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Noir B&W</button>
+          <button data-lut="5" class="lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left">Flat Log-C</button>
+        </div>
+
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+          <div>
+            <div class="font-semibold text-zinc-100">Burn-In LUT to Recording</div>
+            <div class="text-[10px] text-zinc-400">OFF = Zero-Copy 4K Direct HW (Recommended)</div>
+          </div>
+          <button id="btnBurnIn" class="px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300">OFF</button>
+        </div>
+      </section>
+
+      <!-- 3. ASSIST SHEET -->
+      <section id="sheetAssist" class="sheet-panel hidden w-full max-w-md rounded-3xl glass-sheet p-4 shadow-2xl max-h-[62dvh] overflow-y-auto">
+        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Framing & Monitoring Assist</h3>
+          <button data-close-sheet class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+
+        <div class="space-y-3.5 text-xs">
+          <!-- Aspect Ratio Masks -->
+          <div>
+            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Aspect Mask</label>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button data-aspect="full" class="aspect-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold">Full</button>
+              <button data-aspect="2.39:1" class="aspect-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">2.39:1</button>
+              <button data-aspect="16:9" class="aspect-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">16:9</button>
+              <button data-aspect="9:16" class="aspect-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">9:16</button>
+            </div>
+          </div>
+
+          <!-- Grid -->
+          <div>
+            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Grid</label>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-grid="off" class="grid-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold">Off</button>
+              <button data-grid="thirds" class="grid-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">Thirds</button>
+              <button data-grid="cross" class="grid-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">Cross</button>
+            </div>
+          </div>
+
+          <!-- Toggles Grid -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnToggleLeveler" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[11px]">
+              <span>LEVELER</span><span id="valLeveler" class="text-zinc-500 font-bold">OFF</span>
+            </button>
+            <button id="btnToggleHist" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[11px]">
+              <span>HISTOGRAM</span><span id="valHist" class="text-zinc-500 font-bold">OFF</span>
+            </button>
+            <button id="btnTogglePeaking" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[11px]">
+              <span>PEAKING</span><span id="valPeaking" class="text-zinc-500 font-bold">OFF</span>
+            </button>
+            <button id="btnToggleZebras" class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[11px]">
+              <span>ZEBRAS</span><span id="valZebras" class="text-zinc-500 font-bold">OFF</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. SETTINGS SHEET -->
+      <section id="sheetSettings" class="sheet-panel hidden w-full max-w-md rounded-3xl glass-sheet p-4 shadow-2xl max-h-[66dvh] overflow-y-auto">
+        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Camera & Encoder Settings</h3>
+          <button data-close-sheet class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+
+        <div class="space-y-3.5 text-xs">
+          <!-- Resolution / FPS Presets -->
+          <div>
+            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Resolution & Frame Rate</label>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-preset="0" class="preset-btn py-2 rounded-xl bg-amber-500 text-black font-mono font-bold">4K · 30fps</button>
+              <button data-preset="1" class="preset-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono">1080p · 60fps</button>
+              <button data-preset="2" class="preset-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono">1080p · 30fps</button>
+              <button data-preset="3" class="preset-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono">720p · 60fps</button>
+            </div>
+          </div>
+
+          <!-- Bitrate -->
+          <div>
+            <label class="block text-[10px] font-mono text-zinc-400 uppercase mb-1.5">Video Bitrate</label>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button data-bitrate="0" class="bitrate-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold">Auto</button>
+              <button data-bitrate="1" class="bitrate-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">12M</button>
+              <button data-bitrate="2" class="bitrate-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">20M</button>
+              <button data-bitrate="3" class="bitrate-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono">35M</button>
+            </div>
+          </div>
+
+          <!-- Cinematic GPU Quality -->
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
+            <div>
+              <div class="font-semibold text-zinc-100">Cinematic GPU Quality</div>
+              <div class="text-[10px] text-zinc-400">Smooth 720p = Locked FPS on all phones</div>
+            </div>
+            <button id="btnCineQuality" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 font-mono text-[10px] font-bold text-amber-300">SMOOTH 720P</button>
+          </div>
+
+          <!-- Audio Controls -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnAudioPro" class="p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px] flex justify-between">
+              <span>AUDIO</span><span id="valAudioPro" class="text-emerald-400 font-bold">PRO RAW</span>
+            </button>
+            <button id="btnAudioMute" class="p-2.5 rounded-xl bg-white/5 border border-white/10 font-mono text-[10px] flex justify-between">
+              <span>MIC</span><span id="valAudioMute" class="text-emerald-400 font-bold">ON</span>
+            </button>
+          </div>
+
+          <!-- Codec Info -->
+          <div class="p-2.5 rounded-xl bg-black/50 border border-white/10 font-mono text-[10px] text-zinc-400 flex justify-between">
+            <span>HW CODEC:</span>
+            <span id="settingsCodecInfo" class="text-zinc-200 truncate max-w-[65%]">Detecting...</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. GALLERY SHEET -->
+      <section id="sheetGallery" class="sheet-panel hidden w-full max-w-md rounded-3xl glass-sheet p-4 shadow-2xl max-h-[72dvh] flex flex-col">
+        <div class="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 shrink-0"></div>
+        <div class="flex items-center justify-between mb-3 shrink-0">
+          <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">Captured Clips & Stills</h3>
+          <button data-close-sheet class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+        <div id="galleryList" class="overflow-y-auto space-y-2.5 pr-1 flex-1">
+          <div class="text-center py-10 text-xs font-mono text-zinc-500">No captures yet. Tap Shutter to record.</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== WELCOME / CAMERA FALLBACK OVERLAY ==================== -->
+    <div id="welcomeModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-lg flex items-center justify-center p-5">
+      <div class="w-full max-w-sm rounded-3xl glass-sheet p-6 shadow-2xl">
+        <div class="flex items-center gap-3 mb-3">
+          <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-mono font-bold text-sm">
+            v3
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-white">CineWeb Pro v3</h2>
+            <p class="text-[11px] font-mono text-zinc-400">Zero-Copy 4K & 2-Pass Cinematic Engine</p>
+          </div>
+        </div>
+        <p id="welcomeReason" class="text-xs text-zinc-300 leading-relaxed mb-5">
+          Grant camera access for zero-copy 4K hardware recording, or launch the 60fps Multi-Plane Demo Cinema Feed to test Cinematic Bokeh, Rack Focus, Pinch-to-Zoom, and LUTs right now.
+        </p>
+        <div class="flex flex-col gap-2.5">
+          <button id="btnRetryCam" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition">
+            Enable Camera
+          </button>
+          <button id="btnDemoFeed" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-black transition shadow-lg shadow-amber-500/20">
+            Launch Demo Cinema Feed
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== INLINE PLAYBACK MODAL ==================== -->
+    <div id="playerModal" class="hidden fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex items-center justify-center p-4">
+      <div class="w-full max-w-lg rounded-3xl glass-sheet overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10">
+          <span id="playerTitle" class="text-xs font-mono text-amber-400 truncate">PLAYBACK</span>
+          <button id="btnClosePlayer" class="text-zinc-400 hover:text-white text-sm px-2">✕</button>
+        </div>
+        <div id="playerBody" class="bg-black flex items-center justify-center max-h-[68dvh]"></div>
+      </div>
+    </div>
+
+    <!-- ==================== TOAST CONTAINER ==================== -->
+    <div id="toastBox" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5"></div>
+  </div>
+
+  <!-- ==================== CINEWEB PRO v3 ENGINE ==================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* ----------------------------------------------------------------
+       * 1. PRESETS, CODEC PRIORITY & STATE
+       * ---------------------------------------------------------------- */
+      const PRESETS = [
+        { label: '4K · 30',    w: 3840, h: 2160, fps: 30 },
+        { label: '1080p · 60', w: 1920, h: 1080, fps: 60 },
+        { label: '1080p · 30', w: 1920, h: 1080, fps: 30 },
+        { label: '720p · 60',  w: 1280, h: 720,  fps: 60 }
+      ];
+      const BITRATES = [
+        { label: 'Auto', bps: null },
+        { label: '12M',  bps: 12_000_000 },
+        { label: '20M',  bps: 20_000_000 },
+        { label: '35M',  bps: 35_000_000 }
+      ];
+      const APERTURES = [
+        { label: 'ƒ/1.4', blur: 1.00 },
+        { label: 'ƒ/2.0', blur: 0.78 },
+        { label: 'ƒ/2.8', blur: 0.58 },
+        { label: 'ƒ/4.0', blur: 0.40 },
+        { label: 'ƒ/5.6', blur: 0.26 },
+        { label: 'ƒ/8.0', blur: 0.14 },
+        { label: 'ƒ/16',  blur: 0.03 }
+      ];
+
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      const state = {
+        stream: null,
+        videoTrack: null,
+        capabilities: {},
+        devices: [],
+        deviceIdx: 0,
+        facingMode: 'environment',
+
+        mode: 'video',         // 'photo' | 'video' | 'cinematic'
+        presetIdx: 0,          // 4K 30 default
+        bitrateIdx: 0,         // Auto
+        cineQuality: '720p',   // '720p' | '1080p'
+        proRawAudio: true,
+        micMuted: false,
+        torchOn: false,
+        aeAfLocked: false,
+
+        isRecording: false,
+        isDemoMode: false,
+
+        // Sensor controls
+        zoom: 1.0,
+        ev: 0.0,
+        iso: 400,
+        wbMode: 'continuous',
+        wbKelvin: 5600,
+        focusMode: 'continuous',
+        focusDist: 0.5,
+
+        // Look & Assist
+        lutIdx: 0,
+        burnInLut: false,
+        aspectRatio: 'full',
+        gridType: 'off',
+        levelerOn: false,
+        histogramOn: false,
+        peakingOn: false,
+        zebrasOn: false,
+
+        // Cinematic Mode
+        apertureIdx: 2,        // f/2.8
+        depthEngine: 'optical', // 'optical' | 'ai'
+        focusPoint: { x: 0.5, y: 0.48 },
+        focusPlane: 0.0,
+        targetFocusPlane: 0.0,
+        rackStart: 0,
+        rackFrom: 0.0,
+        rackDuration: 480,
+
+        // WebGL2 2-Pass FBO
+        gl: null,
+        glReady: false,
+        progPass1: null,
+        progPass2: null,
+        texVideo: null,
+        texDepth: null,
+        fboHalf: null,
+        texHalf: null,
+        fboW: 0,
+        fboH: 0,
+        gpuLoopActive: false,
+        gpuRafId: null,
+
+        // MediaPipe Lazy AI Segmentation (Throttled ~12fps on 256x144)
+        mpSegmenter: null,
+        mpLoading: false,
+        mpReady: false,
+        mpBusy: false,
+        mpLastRun: 0,
+        aiMaskCanvas: document.createElement('canvas'),
+
+        // Telemetry & Recording
+        fpsCount: 0,
+        lastFpsTs: performance.now(),
+        recorder: null,
+        chunks: [],
+        recStartTs: 0,
+        recTimerId: null,
+        wakeLock: null,
+        audioCtx: null,
+        analyser: null,
+        demoRafId: null,
+        histTimerId: null,
+        clips: []
+      };
+
+      state.aiMaskCanvas.width = 256;
+      state.aiMaskCanvas.height = 144;
+      const aiMaskCtx = state.aiMaskCanvas.getContext('2d');
+
+      const $ = (id) => document.getElementById(id);
+      const videoEl = $('cameraVideo');
+      const glCanvas = $('glCanvas');
+      const demoSourceCanvas = $('demoSourceCanvas');
+      const demoDepthCanvas = $('demoDepthCanvas');
+      const captureCanvas = $('captureCanvas');
+      const stage = $('viewfinderStage');
+
+      /* ----------------------------------------------------------------
+       * 2. TOAST & HAPTICS
+       * ---------------------------------------------------------------- */
+      function toast(msg, type = 'info') {
+        const el = document.createElement('div');
+        const styles = {
+          info: 'glass text-zinc-100',
+          warn: 'bg-amber-950/90 border border-amber-500/40 text-amber-200',
+          err:  'bg-red-950/90 border border-red-500/40 text-red-200',
+          ok:   'bg-emerald-950/90 border border-emerald-500/40 text-emerald-200'
+        };
+        el.className = `px-3.5 py-1.5 rounded-full text-[11px] font-mono shadow-xl transition-all duration-300 ${styles[type] || styles.info}`;
+        el.textContent = msg;
+        $('toastBox').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          setTimeout(() => el.remove(), 260);
+        }, 2200);
+      }
+
+      function haptic(ms = 18) {
+        if (navigator.vibrate) {
+          try { navigator.vibrate(ms); } catch (_) {}
+        }
+      }
+
+      /* ----------------------------------------------------------------
+       * 3. WEBGL2 TWO-PASS HALF-RES BOKEH FBO ENGINE
+       *    Pass 1: Downsample + 9-tap Horizontal Optical Bokeh + Specular Boost -> Half-Res FBO
+       *    Pass 2: 9-tap Vertical Bokeh + Depth Composite + LUT + Peaking + Zebras -> Screen
+       * ---------------------------------------------------------------- */
+      const VS_QUAD = `#version 300 es
+        in vec2 a_pos;
+        out vec2 v_uv;
+        void main() {
+          v_uv = a_pos * 0.5 + 0.5;
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+        }
+      `;
+
+      // Pass 1: Horizontal Bokeh into Half-Res FBO (flips Y for video texture)
+      const FS_PASS1 = `#version 300 es
+        precision mediump float;
+        in vec2 v_uv;
+        out vec4 outColor;
+
+        uniform sampler2D u_video;
+        uniform vec2 u_texel;
+        uniform float u_blurRadius;
+
+        float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+        void main() {
+          vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+          if (u_blurRadius < 0.05) {
+            outColor = texture(u_video, uv);
+            return;
+          }
+          vec3 acc = vec3(0.0);
+          float wSum = 0.0;
+          for (int i = -4; i <= 4; i++) {
+            float fi = float(i);
+            vec2 off = vec2(fi * u_blurRadius * 2.2 * u_texel.x, 0.0);
+            vec3 s = texture(u_video, clamp(uv + off, 0.002, 0.998)).rgb;
+            float w = (1.0 - abs(fi) * 0.14) * (1.0 + smoothstep(0.72, 0.98, luma(s)) * 2.8);
+            acc += s * w;
+            wSum += w;
+          }
+          outColor = vec4(acc / wSum, 1.0);
+        }
+      `;
+
+      // Pass 2: Vertical Bokeh + Sharp/Blurred Depth Composite + LUT + Assist
+      const FS_PASS2 = `#version 300 es
+        precision mediump float;
+        in vec2 v_uv;
+        out vec4 outColor;
+
+        uniform sampler2D u_video;
+        uniform sampler2D u_halfBlur;
+        uniform sampler2D u_depth;
+        uniform vec2 u_texel;
+        uniform vec2 u_halfTexel;
+
+        uniform float u_cinematic;
+        uniform float u_blurRadius;
+        uniform float u_focusPlane;
+        uniform int   u_useDepthTex;
+        uniform vec2  u_focusPoint;
+
+        uniform float u_evSim;
+        uniform int   u_lutIdx;
+        uniform float u_peaking;
+        uniform float u_zebras;
+        uniform float u_time;
+
+        float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+        vec3 applyLut(vec3 c, int idx) {
+          if (idx == 1) {
+            float l = luma(c);
+            return clamp((c + vec3(0.0, 0.08, 0.12) * (1.0 - l) + vec3(0.10, 0.04, -0.04) * l - 0.5) * 1.12 + 0.5, 0.0, 1.0);
+          } else if (idx == 2) {
+            vec3 o = pow(clamp(c, 0.0, 1.0), vec3(1.05, 1.02, 1.09));
+            return clamp((o * vec3(1.05, 1.0, 0.94) - 0.5) * 1.16 + 0.5, 0.0, 1.0);
+          } else if (idx == 3) {
+            float l = luma(c);
+            return clamp(mix(vec3(l), c, 0.84) * vec3(0.95, 0.98, 0.95) + 0.03, 0.0, 1.0);
+          } else if (idx == 4) {
+            return vec3(smoothstep(0.08, 0.92, luma(c)));
+          } else if (idx == 5) {
+            float l = luma(c);
+            return clamp(mix(vec3(l), c, 0.65) * 0.74 + 0.12, 0.0, 1.0);
+          }
+          return c;
+        }
+
+        void main() {
+          vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+          vec3 sharp = texture(u_video, uv).rgb;
+          vec3 col = sharp;
+
+          if (u_cinematic > 0.5 && u_blurRadius > 0.05) {
+            // Vertical 9-tap bokeh from half-res FBO
+            vec3 bAcc = vec3(0.0);
+            float wSum = 0.0;
+            for (int i = -4; i <= 4; i++) {
+              float fi = float(i);
+              vec2 off = vec2(0.0, fi * u_blurRadius * 2.2 * u_halfTexel.y);
+              vec3 s = texture(u_halfBlur, clamp(v_uv + off, 0.002, 0.998)).rgb;
+              float w = (1.0 - abs(fi) * 0.14) * (1.0 + smoothstep(0.72, 0.98, luma(s)) * 2.2);
+              bAcc += s * w;
+              wSum += w;
+            }
+            vec3 blurred = bAcc / wSum;
+
+            // Compute subject mask (1.0 = FG subject, 0.0 = BG)
+            float mask = 0.0;
+            if (u_useDepthTex == 1) {
+              mask = texture(u_depth, uv).r;
+            } else {
+              vec2 d = (uv - u_focusPoint) * vec2(1.0, 0.72);
+              mask = 1.0 - smoothstep(0.16, 0.42, length(d));
+            }
+            float coc = mix(1.0 - mask, mask, u_focusPlane);
+            col = mix(sharp, blurred, smoothstep(0.08, 0.85, coc));
+          }
+
+          // Software EV fallback
+          if (abs(u_evSim) > 0.01) {
+            col = clamp(col * pow(2.0, u_evSim * 0.6), 0.0, 1.0);
+          }
+
+          // Cinema LUT
+          if (u_lutIdx > 0) col = applyLut(col, u_lutIdx);
+
+          // Focus Peaking
+          if (u_peaking > 0.5) {
+            float tl = luma(texture(u_video, uv + vec2(-u_texel.x, -u_texel.y)).rgb);
+            float tr = luma(texture(u_video, uv + vec2( u_texel.x, -u_texel.y)).rgb);
+            float bl = luma(texture(u_video, uv + vec2(-u_texel.x,  u_texel.y)).rgb);
+            float br = luma(texture(u_video, uv + vec2( u_texel.x,  u_texel.y)).rgb);
+            float edge = length(vec2((tr + br) - (tl + bl), (bl + br) - (tl + tr)));
+            if (edge > 0.25) col = mix(col, vec3(0.13, 0.83, 0.93), 0.85);
+          }
+
+          // Zebra Stripes (>92% Luma)
+          if (u_zebras > 0.5 && luma(col) > 0.92) {
+            float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y + u_time * 38.0) * 0.09));
+            col = mix(col, vec3(stripe), 0.7);
+          }
+
+          outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        }
+      `;
+
+      function compileProgram(gl, vsSrc, fsSrc) {
+        const mk = (type, src) => {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(s));
+            return null;
+          }
+          return s;
+        };
+        const vs = mk(gl.VERTEX_SHADER, vsSrc);
+        const fs = mk(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        gl.linkProgram(p);
+        return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+      }
+
+      function initWebGL2() {
+        const gl = glCanvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+        if (!gl) return false;
+
+        state.progPass1 = compileProgram(gl, VS_QUAD, FS_PASS1);
+        state.progPass2 = compileProgram(gl, VS_QUAD, FS_PASS2);
+        if (!state.progPass1 || !state.progPass2) return false;
+
+        const quad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]);
+        const vbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+
+        [state.progPass1, state.progPass2].forEach(prog => {
+          const loc = gl.getAttribLocation(prog, 'a_pos');
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        });
+
+        const mkTex = () => {
+          const t = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          return t;
+        };
+
+        state.texVideo = mkTex();
+        state.texDepth = mkTex();
+        state.texHalf = mkTex();
+        state.fboHalf = gl.createFramebuffer();
+
+        // Neutral 1x1 depth fallback
+        gl.bindTexture(gl.TEXTURE_2D, state.texDepth);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+
+        state.gl = gl;
+        state.glReady = true;
+        return true;
+      }
+
+      function ensureHalfFBO(w, h) {
+        const hw = Math.max(2, w >> 1), hh = Math.max(2, h >> 1);
+        if (state.fboW === hw && state.fboH === hh) return;
+        const gl = state.gl;
+        state.fboW = hw;
+        state.fboH = hh;
+        gl.bindTexture(gl.TEXTURE_2D, state.texHalf);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, hw, hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, state.fboHalf);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, state.texHalf, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
+
+      /* ----------------------------------------------------------------
+       * 4. ZERO-COPY PIPELINE ROUTING (DIRECT HW vs GPU FX)
+       * ---------------------------------------------------------------- */
+      function needsGpuPipeline() {
+        if (!state.glReady) return false;
+        if (state.isDemoMode) return true;
+        if (state.mode === 'cinematic') return true;
+        if (state.burnInLut && state.lutIdx > 0) return true;
+        if (state.peakingOn || state.zebrasOn) return true;
+        return false;
+      }
+
+      function syncPipelineMode() {
+        const useGpu = needsGpuPipeline();
+        glCanvas.classList.toggle('hidden', !useGpu);
+        videoEl.classList.toggle('hidden', useGpu);
+
+        // Apply zero-cost CSS LUT & digital zoom on <video> when in DIRECT HW mode
+        videoEl.className = `w-full h-full object-cover transition-transform duration-100 ease-out css-lut-${state.lutIdx}`;
+        const zoomScale = !state.capabilities.zoom ? `scale(${Math.max(1, state.zoom)})` : 'scale(1)';
+        videoEl.style.transform = zoomScale;
+        glCanvas.style.transform = zoomScale;
+
+        // Update HUD Pipeline Pill
+        const dot = $('pipelineDot'), txt = $('pipelineText');
+        if (useGpu) {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          txt.textContent = state.mode === 'cinematic' ? 'GPU CINE' : 'GPU FX';
+          txt.className = 'text-amber-400';
+          startGpuLoop();
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+          txt.textContent = 'DIRECT HW';
+          txt.className = 'text-emerald-400';
+          stopGpuLoop();
+          $('liveFpsText').textContent = `${PRESETS[state.presetIdx].fps}fps`;
+        }
+      }
+
+      function renderGpuFrame(now) {
+        if (!state.gpuLoopActive) return;
+
+        // Spring-like cubic ease-in-out for Rack Focus
+        if (state.focusPlane !== state.targetFocusPlane) {
+          const t = Math.min(1, (now - state.rackStart) / state.rackDuration);
+          const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          state.focusPlane = state.rackFrom + (state.targetFocusPlane - state.rackFrom) * ease;
+        }
+
+        // Live FPS Counter
+        state.fpsCount++;
+        if (now - state.lastFpsTs >= 1000) {
+          $('liveFpsText').textContent = `${Math.round((state.fpsCount * 1000) / (now - state.lastFpsTs))}fps`;
+          state.fpsCount = 0;
+          state.lastFpsTs = now;
+        }
+
+        const src = state.isDemoMode ? demoSourceCanvas : videoEl;
+        const srcW = state.isDemoMode ? demoSourceCanvas.width : videoEl.videoWidth;
+        const srcH = state.isDemoMode ? demoSourceCanvas.height : videoEl.videoHeight;
+        if (!srcW || !srcH) return;
+
+        // Cap WebGL2 Cinematic canvas resolution for locked mobile FPS
+        const maxH = state.cineQuality === '720p' ? 720 : 1080;
+        const scale = srcH > maxH ? maxH / srcH : 1;
+        const w = Math.round(srcW * scale);
+        const h = Math.round(srcH * scale);
+
+        if (glCanvas.width !== w || glCanvas.height !== h) {
+          glCanvas.width = w;
+          glCanvas.height = h;
+        }
+        ensureHalfFBO(w, h);
+
+        // Throttled ~12 FPS AI Person Mask Inference (non-blocking)
+        if (state.mode === 'cinematic' && state.depthEngine === 'ai' && !state.isDemoMode && state.mpSegmenter && !state.mpBusy && (now - state.mpLastRun >= 83) && videoEl.readyState >= 2) {
+          state.mpBusy = true;
+          state.mpLastRun = now;
+          state.mpSegmenter.send({ image: videoEl }).finally(() => { state.mpBusy = false; });
+        }
+
+        const gl = state.gl;
+        const blurAmt = state.mode === 'cinematic' ? APERTURES[state.apertureIdx].blur : 0.0;
+
+        // Upload Video Frame
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, state.texVideo);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+
+        // PASS 1: Half-Res Horizontal Bokeh
+        if (blurAmt > 0.01) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, state.fboHalf);
+          gl.viewport(0, 0, state.fboW, state.fboH);
+          gl.useProgram(state.progPass1);
+          gl.uniform1i(gl.getUniformLocation(state.progPass1, 'u_video'), 0);
+          gl.uniform2f(gl.getUniformLocation(state.progPass1, 'u_texel'), 1 / state.fboW, 1 / state.fboH);
+          gl.uniform1f(gl.getUniformLocation(state.progPass1, 'u_blurRadius'), blurAmt * 3.2);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        // Upload Depth Texture if Demo or AI Mask is ready
+        let useDepthTex = 0;
+        if (state.mode === 'cinematic') {
+          if (state.isDemoMode) {
+            useDepthTex = 1;
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, state.texDepth);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, demoDepthCanvas);
+          } else if (state.depthEngine === 'ai' && state.mpReady) {
+            useDepthTex = 1;
+            gl.activeTexture(gl.TEXTURE2);
+            gl.bindTexture(gl.TEXTURE_2D, state.texDepth);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, state.aiMaskCanvas);
+          }
+        }
+
+        // PASS 2: Vertical Bokeh + Composite + LUT + Assist
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(state.progPass2);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, state.texHalf);
+
+        gl.uniform1i(gl.getUniformLocation(state.progPass2, 'u_video'), 0);
+        gl.uniform1i(gl.getUniformLocation(state.progPass2, 'u_halfBlur'), 1);
+        gl.uniform1i(gl.getUniformLocation(state.progPass2, 'u_depth'), 2);
+        gl.uniform2f(gl.getUniformLocation(state.progPass2, 'u_texel'), 1 / w, 1 / h);
+        gl.uniform2f(gl.getUniformLocation(state.progPass2, 'u_halfTexel'), 1 / state.fboW, 1 / state.fboH);
+
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_cinematic'), state.mode === 'cinematic' ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_blurRadius'), blurAmt * 3.2);
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_focusPlane'), state.focusPlane);
+        gl.uniform1i(gl.getUniformLocation(state.progPass2, 'u_useDepthTex'), useDepthTex);
+        gl.uniform2f(gl.getUniformLocation(state.progPass2, 'u_focusPoint'), state.focusPoint.x, state.focusPoint.y);
+
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_evSim'), !state.capabilities.exposureCompensation ? state.ev : 0.0);
+        gl.uniform1i(gl.getUniformLocation(state.progPass2, 'u_lutIdx'), state.lutIdx);
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_peaking'), state.peakingOn ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_zebras'), state.zebrasOn ? 1.0 : 0.0);
+        gl.uniform1f(gl.getUniformLocation(state.progPass2, 'u_time'), now * 0.001);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      function startGpuLoop() {
+        if (state.gpuLoopActive) return;
+        state.gpuLoopActive = true;
+        const useRVFC = 'requestVideoFrameCallback' in HTMLVideoElement.prototype && !state.isDemoMode;
+
+        const tickRAF = (now) => {
+          if (!state.gpuLoopActive) return;
+          renderGpuFrame(now);
+          state.gpuRafId = requestAnimationFrame(tickRAF);
+        };
+        const tickRVFC = (now) => {
+          if (!state.gpuLoopActive) return;
+          renderGpuFrame(now);
+          if (!state.isDemoMode && videoEl.readyState >= 2) {
+            videoEl.requestVideoFrameCallback(tickRVFC);
+          } else {
+            state.gpuRafId = requestAnimationFrame(tickRAF);
+          }
+        };
+
+        if (useRVFC) videoEl.requestVideoFrameCallback(tickRVFC);
+        else state.gpuRafId = requestAnimationFrame(tickRAF);
+      }
+
+      function stopGpuLoop() {
+        state.gpuLoopActive = false;
+        if (state.gpuRafId) { cancelAnimationFrame(state.gpuRafId); state.gpuRafId = null; }
+      }
+
+      /* ----------------------------------------------------------------
+       * 5. LAZY AI PERSON MASK (MEDIAPIPE SELFIE SEGMENTATION)
+       * ---------------------------------------------------------------- */
+      function loadAiPersonMask() {
+        if (state.mpSegmenter || state.mpLoading) return;
+        state.mpLoading = true;
+        toast('Loading AI Person Mask...', 'info');
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js';
+        s.async = true;
+        s.crossOrigin = 'anonymous';
+        s.onload = () => {
+          if (typeof SelfieSegmentation === 'undefined') { state.mpLoading = false; return; }
+          try {
+            const seg = new SelfieSegmentation({
+              locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}`
+            });
+            seg.setOptions({ modelSelection: 1 });
+            seg.onResults((res) => {
+              if (!res.segmentationMask) return;
+              // EMA temporal smoothing for flicker-free edges
+              aiMaskCtx.globalAlpha = 0.55;
+              aiMaskCtx.filter = 'blur(3px)';
+              aiMaskCtx.drawImage(res.segmentationMask, 0, 0, 256, 144);
+              aiMaskCtx.filter = 'none';
+              aiMaskCtx.globalAlpha = 1.0;
+              state.mpReady = true;
+            });
+            state.mpSegmenter = seg;
+            state.mpLoading = false;
+            toast('AI Person Mask ready (12Hz async)', 'ok');
+          } catch (_) { state.mpLoading = false; }
+        };
+        s.onerror = () => { state.mpLoading = false; toast('AI Mask unavailable; using Optical', 'warn'); };
+        document.head.appendChild(s);
+      }
+
+      /* ----------------------------------------------------------------
+       * 6. CAMERA INIT, CLEAN TRACK RELEASE & HARDWARE CAPABILITIES
+       * ---------------------------------------------------------------- */
+      function stopAllTracks() {
+        if (state.demoRafId) { cancelAnimationFrame(state.demoRafId); state.demoRafId = null; }
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+          state.stream = null;
+          state.videoTrack = null;
+        }
+        videoEl.srcObject = null;
+      }
+
+      async function initCamera(deviceId = null) {
+        stopAllTracks();
+        state.isDemoMode = false;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          $('welcomeReason').textContent = 'Camera API requires HTTPS on mobile browsers. Launch the 60fps Demo Cinema Feed to test every feature right away.';
+          $('welcomeModal').classList.remove('hidden');
+          return;
+        }
+
+        const p = PRESETS[state.presetIdx];
+        const vConstraints = {
+          width: { ideal: p.w },
+          height: { ideal: p.h },
+          frameRate: { ideal: p.fps }
+        };
+        if (deviceId) vConstraints.deviceId = { exact: deviceId };
+        else vConstraints.facingMode = { ideal: state.facingMode };
+
+        const aConstraints = state.proRawAudio
+          ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000 }
+          : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: vConstraints, audio: aConstraints });
+          state.stream = stream;
+          state.videoTrack = stream.getVideoTracks()[0];
+          videoEl.srcObject = stream;
+          await videoEl.play().catch(() => {});
+
+          try {
+            const devs = await navigator.mediaDevices.enumerateDevices();
+            state.devices = devs.filter(d => d.kind === 'videoinput');
+          } catch (_) {}
+
+          inspectCapabilities();
+          setupAudioMeter(stream);
+          syncPipelineMode();
+          updateAspectMask();
+          $('welcomeModal').classList.add('hidden');
+
+          const st = state.videoTrack.getSettings ? state.videoTrack.getSettings() : {};
+          toast(`Sensor: ${st.width || p.w}×${st.height || p.h}`, 'ok');
+        } catch (err) {
+          $('welcomeReason').textContent = `Camera access unavailable (${err.name || 'Blocked'}). Tap "Enable Camera" to retry or launch the 60fps Demo Cinema Feed.`;
+          $('welcomeModal').classList.remove('hidden');
+        }
+      }
+
+      function inspectCapabilities() {
+        state.capabilities = {};
+        if (state.videoTrack && state.videoTrack.getCapabilities) {
+          try { state.capabilities = state.videoTrack.getCapabilities() || {}; } catch (_) {}
+        }
+        const c = state.capabilities;
+        $('badgeEv').textContent = c.exposureCompensation ? 'HW' : 'SIM';
+        $('badgeIso').textContent = c.iso ? 'HW' : 'SIM';
+        $('badgeWb').textContent = c.colorTemperature ? 'HW' : 'SIM';
+        $('badgeFocus').textContent = c.focusDistance ? 'HW' : 'SIM';
+        $('btnTorch').classList.toggle('opacity-40', !c.torch);
+      }
+
+      async function applyConstraint(obj) {
+        if (!state.videoTrack || !state.videoTrack.applyConstraints) return false;
+        try { await state.videoTrack.applyConstraints({ advanced: [obj] }); return true; }
+        catch (_) { return false; }
+      }
+
+      /* ----------------------------------------------------------------
+       * 7. HARDWARE-FIRST CODEC NEGOTIATION & RECORDING
+       * ---------------------------------------------------------------- */
+      function getBestHwCodec() {
+        const list = [
+          { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', label: 'H.264 High (MP4)' },
+          { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', label: 'H.264 Baseline (MP4)' },
+          { mime: 'video/mp4;codecs=hvc1',                  label: 'HEVC (MP4)' },
+          { mime: 'video/mp4',                              label: 'MP4' },
+          { mime: 'video/webm;codecs=h264,opus',            label: 'H.264 (WebM)' },
+          { mime: 'video/webm;codecs=vp8,opus',             label: 'VP8 (WebM)' },
+          { mime: 'video/webm;codecs=vp9,opus',             label: 'VP9 (WebM)' },
+          { mime: 'video/webm',                             label: 'WebM' }
+        ];
+        if (typeof MediaRecorder === 'undefined') return { mime: null, label: 'Unsupported' };
+        for (const item of list) {
+          if (MediaRecorder.isTypeSupported(item.mime)) return item;
+        }
+        return { mime: null, label: 'Browser Default' };
+      }
+
+      function toggleCapture() {
+        haptic(20);
+        if (state.mode === 'photo') { takePhoto(); return; }
+        if (state.isRecording) stopRecording();
+        else startRecording();
+      }
+
+      async function startRecording() {
+        const useGpu = needsGpuPipeline();
+        let recStream = state.stream;
+        if (useGpu) {
+          const fps = PRESETS[state.presetIdx].fps;
+          recStream = glCanvas.captureStream(Math.min(fps, 30));
+          if (state.stream) state.stream.getAudioTracks().forEach(t => recStream.addTrack(t));
+        }
+        if (!recStream) return toast('No active stream', 'err');
+
+        const codec = getBestHwCodec();
+        const opts = {};
+        if (codec.mime) opts.mimeType = codec.mime;
+        const bps = BITRATES[state.bitrateIdx].bps;
+        if (bps) opts.videoBitsPerSecond = bps;
+
+        try {
+          state.chunks = [];
+          try {
+            state.recorder = new MediaRecorder(recStream, opts);
+          } catch (_) {
+            state.recorder = new MediaRecorder(recStream);
+          }
+
+          state.recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.chunks.push(e.data); };
+          state.recorder.onstop = () => {
+            const actualMime = state.recorder.mimeType || codec.mime || 'video/webm';
+            const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+            const blob = new Blob(state.chunks, { type: actualMime });
+            const dur = Math.max(1, Math.round((performance.now() - state.recStartTs) / 1000));
+            saveClip({
+              type: 'video',
+              blob,
+              url: URL.createObjectURL(blob),
+              name: `CINE_${Date.now().toString().slice(-6)}.${ext}`,
+              meta: `${PRESETS[state.presetIdx].label} · ${ext.toUpperCase()} · ${dur}s`,
+              size: blob.size
+            });
+          };
+
+          state.isRecording = true;
+          state.recStartTs = performance.now();
+          // Single-chunk on iOS Safari to prevent stutter; 1000ms on Chromium
+          if (isIOS) state.recorder.start();
+          else state.recorder.start(1000);
+
+          startRecTimer();
+          if ('wakeLock' in navigator) { try { state.wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {} }
+
+          $('btnShutter').classList.add('rec-pulse', 'border-red-500');
+          $('shutterInner').className = 'w-7 h-7 rounded-md bg-red-500 transition-all duration-200';
+          $('recDot').className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
+          $('mobileRecBanner').classList.remove('hidden');
+        } catch (err) {
+          state.isRecording = false;
+          toast(`Record failed: ${err.message}`, 'err');
+        }
+      }
+
+      function stopRecording() {
+        state.isRecording = false;
+        if (state.recorder && state.recorder.state !== 'inactive') {
+          try { state.recorder.stop(); } catch (_) {}
+        }
+        stopRecTimer();
+        if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
+
+        $('btnShutter').classList.remove('rec-pulse', 'border-red-500');
+        $('shutterInner').className = 'w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200';
+        $('recDot').className = 'w-2 h-2 rounded-full bg-zinc-500';
+        $('mobileRecBanner').classList.add('hidden');
+        toast('Clip saved to Gallery', 'ok');
+      }
+
+      function startRecTimer() {
+        const pad = (n) => String(n).padStart(2, '0');
+        state.recTimerId = setInterval(() => {
+          const s = Math.floor((performance.now() - state.recStartTs) / 1000);
+          const str = `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+          $('recTimerText').textContent = str;
+          $('mobileRecTimer').textContent = str;
+        }, 250);
+      }
+      function stopRecTimer() {
+        if (state.recTimerId) { clearInterval(state.recTimerId); state.recTimerId = null; }
+        $('recTimerText').textContent = '00:00:00';
+        $('mobileRecTimer').textContent = '00:00:00';
+      }
+
+      function takePhoto() {
+        const useGpu = needsGpuPipeline();
+        const src = useGpu ? glCanvas : videoEl;
+        const w = useGpu ? glCanvas.width : (videoEl.videoWidth || 1920);
+        const h = useGpu ? glCanvas.height : (videoEl.videoHeight || 1080);
+
+        captureCanvas.width = w;
+        captureCanvas.height = h;
+        captureCanvas.getContext('2d').drawImage(src, 0, 0, w, h);
+
+        const fl = $('shutterFlash');
+        fl.classList.remove('shutter-flash');
+        void fl.offsetWidth;
+        fl.classList.add('shutter-flash');
+
+        captureCanvas.toBlob((blob) => {
+          if (!blob) return;
+          saveClip({
+            type: 'photo',
+            blob,
+            url: URL.createObjectURL(blob),
+            name: `STILL_${Date.now().toString().slice(-6)}.jpg`,
+            meta: `${w}×${h} · JPEG`,
+            size: blob.size
+          });
+          toast('Photo saved', 'ok');
+        }, 'image/jpeg', 0.94);
+      }
+
+      /* ----------------------------------------------------------------
+       * 8. MULTI-PLANE 60FPS DEMO CINEMA FEED + AMBIENT AUDIO
+       * ---------------------------------------------------------------- */
+      function launchDemoFeed() {
+        stopAllTracks();
+        state.isDemoMode = true;
+        $('welcomeModal').classList.add('hidden');
+
+        demoSourceCanvas.width = 1280;
+        demoSourceCanvas.height = 720;
+        demoDepthCanvas.width = 256;
+        demoDepthCanvas.height = 144;
+
+        const ctx = demoSourceCanvas.getContext('2d');
+        const dCtx = demoDepthCanvas.getContext('2d');
+
+        const lights = Array.from({ length: 24 }, (_, i) => ({
+          x: Math.random() * 1280,
+          y: 70 + Math.random() * 440,
+          r: 8 + Math.random() * 15,
+          spd: 0.4 + Math.random() * 0.7,
+          col: ['#f59e0b', '#22d3ee', '#f472b6', '#fde047', '#38bdf8'][i % 5]
+        }));
+
+        inspectCapabilities();
+        syncPipelineMode();
+        setupDemoAudioMeter();
+
+        let f = 0;
+        const drawDemo = () => {
+          f++;
+          const t = f * 0.018;
+          const w = 1280, h = 720;
+
+          // Sky
+          const bg = ctx.createLinearGradient(0, 0, 0, h);
+          bg.addColorStop(0, '#060911');
+          bg.addColorStop(0.65, '#111827');
+          bg.addColorStop(1, '#09090b');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, w, h);
+
+          // Skyline
+          ctx.fillStyle = '#151c2c';
+          for (let i = 0; i < 11; i++) {
+            const bx = ((i * 140 - t * 18) % 1540 + 1540) % 1540 - 120;
+            const bh = 180 + (i % 4) * 60;
+            ctx.fillRect(bx, h - bh, 96, bh);
+          }
+
+          // Glowing Bokeh City Lights
+          lights.forEach(l => {
+            l.x = (l.x + l.spd) % (w + 60);
+            const lx = l.x - 30, ly = l.y + Math.sin(t + l.r) * 7;
+            const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, l.r * 1.4);
+            g.addColorStop(0, '#ffffff');
+            g.addColorStop(0.35, l.col);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(lx, ly, l.r * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Foreground Subject Silhouette
+          const sx = w * 0.5 + Math.sin(t * 0.7) * 26;
+          const sy = h * 0.56 + Math.cos(t * 0.9) * 5;
+          const sg = ctx.createLinearGradient(sx - 120, sy - 160, sx + 120, sy + 180);
+          sg.addColorStop(0, '#f59e0b');
+          sg.addColorStop(0.45, '#3f3f46');
+          sg.addColorStop(1, '#18181b');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 175, 165, 130, 0, Math.PI, Math.PI * 2);
+          ctx.lineTo(sx + 165, h);
+          ctx.lineTo(sx - 165, h);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(sx, sy - 55, 76, 94, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Synthetic Feathered Depth Mask
+          dCtx.fillStyle = '#000';
+          dCtx.fillRect(0, 0, 256, 144);
+          dCtx.filter = 'blur(4px)';
+          dCtx.fillStyle = '#fff';
+          const dsx = sx * 0.2, dsy = sy * 0.2;
+          dCtx.beginPath();
+          dCtx.ellipse(dsx, dsy + 35, 34, 26, 0, Math.PI, Math.PI * 2);
+          dCtx.lineTo(dsx + 34, 144);
+          dCtx.lineTo(dsx - 34, 144);
+          dCtx.closePath();
+          dCtx.fill();
+          dCtx.beginPath();
+          dCtx.ellipse(dsx, dsy - 11, 16, 19, 0, 0, Math.PI * 2);
+          dCtx.fill();
+          dCtx.filter = 'none';
+
+          state.demoRafId = requestAnimationFrame(drawDemo);
+        };
+        drawDemo();
+        toast('Demo Cinema Feed active — try CINEMATIC mode!', 'ok');
+      }
+
+      /* ----------------------------------------------------------------
+       * 9. AUDIO VU METER & THROTTLED 8HZ HISTOGRAM
+       * ---------------------------------------------------------------- */
+      function setupAudioMeter(stream) {
+        if (state.audioCtx) { state.audioCtx.close().catch(() => {}); state.audioCtx = null; }
+        if (!stream.getAudioTracks().length) return;
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          state.audioCtx = new AC();
+          const src = state.audioCtx.createMediaStreamSource(stream);
+          state.analyser = state.audioCtx.createAnalyser();
+          state.analyser.fftSize = 128;
+          src.connect(state.analyser);
+          runVuLoop();
+        } catch (_) {}
+      }
+
+      function setupDemoAudioMeter() {
+        state.analyser = null;
+        runVuLoop();
+      }
+
+      let vuRunning = false;
+      function runVuLoop() {
+        if (vuRunning) return;
+        vuRunning = true;
+        const buf = new Uint8Array(64);
+        const tick = () => {
+          let lvl = 4;
+          if (!state.micMuted) {
+            if (state.analyser) {
+              state.analyser.getByteTimeDomainData(buf);
+              let sum = 0;
+              for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+              lvl = Math.min(100, Math.max(5, Math.sqrt(sum / buf.length) * 320));
+            } else if (state.isDemoMode) {
+              lvl = Math.min(90, Math.max(8, 28 + Math.sin(Date.now() * 0.004) * 16 + Math.random() * 8));
+            }
+          }
+          const col = lvl > 85 ? 'bg-red-500' : lvl > 65 ? 'bg-amber-400' : 'bg-emerald-400';
+          $('vuBarL').style.width = `${lvl}%`;
+          $('vuBarL').className = `h-full transition-all duration-75 ${col}`;
+          $('vuBarR').style.width = `${Math.min(100, lvl * 0.94)}%`;
+          $('vuBarR').className = `h-full transition-all duration-75 ${col}`;
+          setTimeout(() => requestAnimationFrame(tick), 60);
+        };
+        tick();
+      }
+
+      // Throttled 8Hz Histogram on 64x36 canvas (only runs when ON)
+      const histSample = document.createElement('canvas');
+      histSample.width = 64; histSample.height = 36;
+      const histSampleCtx = histSample.getContext('2d', { willReadFrequently: true });
+
+      function updateHistogramTimer() {
+        if (state.histTimerId) { clearInterval(state.histTimerId); state.histTimerId = null; }
+        $('histogramWidget').classList.toggle('hidden', !state.histogramOn);
+        if (!state.histogramOn) return;
+
+        state.histTimerId = setInterval(() => {
+          const src = needsGpuPipeline() ? glCanvas : videoEl;
+          if (!needsGpuPipeline() && videoEl.readyState < 2) return;
+          histSampleCtx.drawImage(src, 0, 0, 64, 36);
+          const d = histSampleCtx.getImageData(0, 0, 64, 36).data;
+          const bins = new Uint32Array(28);
+          let sum = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+            sum += l;
+            bins[Math.min(27, (l / 255) * 28 | 0)]++;
+          }
+          $('histAvg').textContent = `${Math.round((sum / (64 * 36) / 255) * 100)}%`;
+          const c = $('histogramCanvas'), ctx = c.getContext('2d');
+          ctx.clearRect(0, 0, c.width, c.height);
+          let maxB = 1;
+          for (let i = 0; i < 28; i++) if (bins[i] > maxB) maxB = bins[i];
+          const bw = c.width / 28;
+          for (let i = 0; i < 28; i++) {
+            const bh = (bins[i] / maxB) * (c.height - 3);
+            ctx.fillStyle = i > 24 ? '#ef4444' : '#f59e0b';
+            ctx.fillRect(i * bw, c.height - bh, bw - 1, bh);
+          }
+        }, 125); // 8 Hz
+      }
+
+      /* ----------------------------------------------------------------
+       * 10. GALLERY & PLAYBACK
+       * ---------------------------------------------------------------- */
+      function saveClip(clip) {
+        clip.id = Date.now() + Math.random();
+        state.clips.unshift(clip);
+        renderGallery();
+      }
+
+      function renderGallery() {
+        const list = $('galleryList');
+        const n = state.clips.length;
+        const badge = $('clipCountBadge');
+        badge.textContent = n;
+        badge.classList.toggle('hidden', n === 0);
+
+        if (n > 0 && state.clips[0].type === 'photo') {
+          $('galleryThumbImg').src = state.clips[0].url;
+          $('galleryThumbImg').classList.remove('hidden');
+          $('galleryThumbIcon').classList.add('hidden');
+        }
+
+        if (!n) {
+          list.innerHTML = `<div class="text-center py-10 text-xs font-mono text-zinc-500">No captures yet. Tap Shutter to record.</div>`;
+          return;
+        }
+        list.innerHTML = '';
+        state.clips.forEach(c => {
+          const mb = (c.size / (1024 * 1024)).toFixed(2);
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-3 p-2 rounded-2xl bg-white/5 border border-white/10';
+          row.innerHTML = `
+            ${c.type === 'video'
+              ? `<video src="${c.url}" muted playsinline class="w-14 h-12 rounded-xl object-cover bg-black shrink-0 cursor-pointer"></video>`
+              : `<img src="${c.url}" class="w-14 h-12 rounded-xl object-cover bg-black shrink-0 cursor-pointer" />`}
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-mono text-zinc-100 truncate">${c.name}</div>
+              <div class="text-[10px] font-mono text-zinc-400 truncate">${c.meta} · ${mb}MB</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-a="play" class="p-1.5 rounded-lg bg-white/10 text-amber-400 text-xs">▶</button>
+              <button data-a="dl" class="p-1.5 rounded-lg bg-white/10 text-zinc-200 text-xs">↓</button>
+              <button data-a="sh" class="p-1.5 rounded-lg bg-white/10 text-zinc-200 text-xs">↗</button>
+              <button data-a="del" class="p-1.5 rounded-lg bg-white/10 text-red-400 text-xs">✕</button>
+            </div>
+          `;
+          const openPlayer = () => {
+            $('playerTitle').textContent = c.name;
+            $('playerBody').innerHTML = c.type === 'video'
+              ? `<video src="${c.url}" controls autoplay playsinline class="w-full max-h-[68dvh]"></video>`
+              : `<img src="${c.url}" class="w-full max-h-[68dvh] object-contain" />`;
+            $('playerModal').classList.remove('hidden');
+          };
+          row.querySelector('[data-a="play"]').onclick = openPlayer;
+          row.querySelector('video, img').onclick = openPlayer;
+          row.querySelector('[data-a="dl"]').onclick = () => { const a = document.createElement('a'); a.href = c.url; a.download = c.name; a.click(); };
+          row.querySelector('[data-a="sh"]').onclick = async () => {
+            const f = new File([c.blob], c.name, { type: c.blob.type });
+            if (navigator.canShare && navigator.canShare({ files: [f] })) {
+              try { await navigator.share({ files: [f], title: c.name }); } catch (_) {}
+            } else toast('Use Download on this browser', 'warn');
+          };
+          row.querySelector('[data-a="del"]').onclick = () => {
+            URL.revokeObjectURL(c.url);
+            state.clips = state.clips.filter(x => x.id !== c.id);
+            renderGallery();
+          };
+          list.appendChild(row);
+        });
+      }
+
+      /* ----------------------------------------------------------------
+       * 11. NATIVE TOUCH GESTURES: TAP-TO-FOCUS + EV DRAG & PINCH-TO-ZOOM
+       * ---------------------------------------------------------------- */
+      let pinchStartDist = 0, pinchStartZoom = 1;
+      let evDragging = false, evDragStartY = 0, evDragStartVal = 0;
+      let focusHideTimer = null;
+
+      function setZoom(z) {
+        const minZ = state.capabilities.zoom?.min ?? 0.5;
+        const maxZ = state.capabilities.zoom?.max ?? 5.0;
+        state.zoom = Math.min(maxZ, Math.max(minZ, z));
+        if (state.capabilities.zoom) applyConstraint({ zoom: state.zoom });
+        else syncPipelineMode();
+
+        const pill = $('zoomToastPill');
+        pill.textContent = `${state.zoom.toFixed(1)}x`;
+        pill.classList.remove('hidden');
+        clearTimeout(pill._t);
+        pill._t = setTimeout(() => pill.classList.add('hidden'), 900);
+
+        document.querySelectorAll('.lens-pill').forEach(b => {
+          const active = Math.abs(parseFloat(b.dataset.zoom) - state.zoom) < 0.25;
+          b.className = active
+            ? 'lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-black transition'
+            : 'lens-pill w-8 h-7 rounded-full text-[10px] font-mono font-bold text-zinc-300 transition';
+        });
+      }
+
+      function setExposure(ev) {
+        state.ev = Math.max(-2, Math.min(2, ev));
+        $('sliderEv').value = state.ev;
+        $('valEv').textContent = `${state.ev > 0 ? '+' : ''}${state.ev.toFixed(1)} EV`;
+        $('evDragLabel').textContent = `${state.ev > 0 ? '+' : ''}${state.ev.toFixed(1)}`;
+        $('evSunKnob').style.top = `${50 - (state.ev / 2) * 45}%`;
+
+        if (state.capabilities.exposureCompensation) {
+          applyConstraint({ exposureCompensation: state.ev });
+        } else if (!needsGpuPipeline()) {
+          videoEl.style.filter = `brightness(${1 + state.ev * 0.22})`;
+        }
+      }
+
+      stage.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          pinchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchStartZoom = state.zoom;
+          evDragging = false;
+        } else if (e.touches.length === 1) {
+          evDragging = true;
+          evDragStartY = e.touches[0].clientY;
+          evDragStartVal = state.ev;
+        }
+      }, { passive: true });
+
+      stage.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          setZoom(pinchStartZoom * (dist / pinchStartDist));
+        } else if (e.touches.length === 1 && evDragging && !$('focusReticle').classList.contains('hidden')) {
+          const dy = evDragStartY - e.touches[0].clientY;
+          if (Math.abs(dy) > 10) {
+            setExposure(evDragStartVal + dy / 90);
+            clearTimeout(focusHideTimer);
+          }
+        }
+      }, { passive: true });
+
+      stage.addEventListener('touchend', () => {
+        pinchStartDist = 0;
+        evDragging = false;
+        if (!$('focusReticle').classList.contains('hidden')) {
+          clearTimeout(focusHideTimer);
+          focusHideTimer = setTimeout(() => $('focusReticle').classList.add('hidden'), 2600);
+        }
+      });
+
+      stage.addEventListener('click', (e) => {
+        const rect = stage.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        state.focusPoint = { x: x / rect.width, y: y / rect.height };
+
+        const ret = $('focusReticle');
+        ret.style.left = `${x}px`;
+        ret.style.top = `${y}px`;
+        $('focusTag').textContent = state.aeAfLocked ? 'AE/AF LOCK' : (state.mode === 'cinematic' ? 'FOCUS' : 'AF');
+        ret.classList.remove('hidden', 'focus-pop');
+        void ret.offsetWidth;
+        ret.classList.add('focus-pop');
+
+        clearTimeout(focusHideTimer);
+        focusHideTimer = setTimeout(() => ret.classList.add('hidden'), 2800);
+
+        if (state.mode === 'cinematic' && state.depthEngine === 'optical') {
+          const d = Math.hypot(state.focusPoint.x - 0.5, state.focusPoint.y - 0.5);
+          if (state.isDemoMode) triggerRackFocus(d > 0.28 ? 1.0 : 0.0);
+        }
+        if (state.capabilities.focusMode && state.capabilities.focusMode.includes('single-shot')) {
+          applyConstraint({ focusMode: 'single-shot' });
+        }
+      });
+
+      /* ----------------------------------------------------------------
+       * 12. TRUE FULLSCREEN, CLEAN HUD & HORIZON LEVELER
+       * ---------------------------------------------------------------- */
+      $('btnFullscreen').addEventListener('click', async () => {
+        const docEl = document.documentElement;
+        const isFs = document.fullscreenElement || document.webkitFullscreenElement;
+        if (isFs) {
+          if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          $('iconFsEnter').classList.remove('hidden');
+          $('iconFsExit').classList.add('hidden');
+          return;
+        }
+        if (docEl.requestFullscreen) {
+          try {
+            await docEl.requestFullscreen();
+            $('iconFsEnter').classList.add('hidden');
+            $('iconFsExit').classList.remove('hidden');
+          } catch (_) {
+            document.body.classList.toggle('clean-hud');
+            toast('Tip: Add to Home Screen for true iOS fullscreen', 'info');
+          }
+        } else if (docEl.webkitRequestFullscreen) {
+          docEl.webkitRequestFullscreen();
+          $('iconFsEnter').classList.add('hidden');
+          $('iconFsExit').classList.remove('hidden');
+        } else {
+          document.body.classList.toggle('clean-hud');
+          toast('Tip: Add to Home Screen for true iOS fullscreen', 'info');
+        }
+      });
+
+      $('btnCleanHud').addEventListener('click', () => document.body.classList.add('clean-hud'));
+      $('btnExitCleanHud').addEventListener('click', () => document.body.classList.remove('clean-hud'));
+
+      function handleOrientation(e) {
+        if (!state.levelerOn || e.gamma == null) return;
+        const tilt = Math.max(-45, Math.min(45, e.gamma));
+        const bar = $('horizonBar');
+        bar.style.transform = `rotate(${-tilt}deg)`;
+        const isLevel = Math.abs(tilt) < 1.8;
+        bar.className = isLevel
+          ? 'w-20 h-[2px] bg-emerald-400 rounded-full transition-colors duration-100 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+          : 'w-20 h-[2px] bg-amber-400 rounded-full transition-colors duration-100 shadow-[0_0_8px_rgba(245,158,11,0.7)]';
+      }
+
+      /* ----------------------------------------------------------------
+       * 13. ASPECT MASKS, GRIDS & BOTTOM SHEETS WIRING
+       * ---------------------------------------------------------------- */
+      function updateAspectMask() {
+        const w = stage.clientWidth, h = stage.clientHeight;
+        const mT = $('maskTop'), mB = $('maskBottom'), mL = $('maskLeft'), mR = $('maskRight'), mF = $('maskFrame');
+        if (state.aspectRatio === 'full' || !w || !h) {
+          mT.style.height = mB.style.height = '0px';
+          mL.style.width = mR.style.width = '0px';
+          mF.classList.add('hidden');
+          return;
+        }
+        const map = { '2.39:1': 2.39, '16:9': 16 / 9, '9:16': 9 / 16 };
+        const r = map[state.aspectRatio] || (w / h);
+        let bx = 0, by = 0;
+        if (w / h > r) bx = Math.max(0, (w - h * r) / 2);
+        else by = Math.max(0, (h - w / r) / 2);
+        mT.style.height = mB.style.height = `${by}px`;
+        mL.style.width = mR.style.width = `${bx}px`;
+        mF.classList.remove('hidden');
+        mF.style.top = mF.style.bottom = `${by}px`;
+        mF.style.left = mF.style.right = `${bx}px`;
+      }
+
+      function renderGrid() {
+        const svg = $('gridSvg');
+        if (state.gridType === 'off') { svg.innerHTML = ''; return; }
+        if (state.gridType === 'thirds') {
+          svg.innerHTML = `<line x1="33.33%" y1="0" x2="33.33%" y2="100%" stroke="rgba(255,255,255,0.3)"/><line x1="66.66%" y1="0" x2="66.66%" y2="100%" stroke="rgba(255,255,255,0.3)"/><line x1="0" y1="33.33%" x2="100%" y2="33.33%" stroke="rgba(255,255,255,0.3)"/><line x1="0" y1="66.66%" x2="100%" y2="66.66%" stroke="rgba(255,255,255,0.3)"/>`;
+        } else {
+          svg.innerHTML = `<line x1="50%" y1="45%" x2="50%" y2="55%" stroke="#f59e0b" stroke-width="1.5"/><line x1="46%" y1="50%" x2="54%" y2="50%" stroke="#f59e0b" stroke-width="1.5"/>`;
+        }
+      }
+
+      function openSheet(id) {
+        $('sheetBackdrop').classList.remove('hidden');
+        document.querySelectorAll('.sheet-panel').forEach(s => s.classList.add('hidden'));
+        $(id).classList.remove('hidden');
+      }
+      function closeSheets() {
+        $('sheetBackdrop').classList.add('hidden');
+        document.querySelectorAll('.sheet-panel').forEach(s => s.classList.add('hidden'));
+      }
+      $('sheetBackdrop').addEventListener('click', (e) => { if (e.target === $('sheetBackdrop')) closeSheets(); });
+      document.querySelectorAll('[data-close-sheet]').forEach(b => b.addEventListener('click', closeSheets));
+      document.querySelectorAll('.tool-btn').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+      $('btnGallery').addEventListener('click', () => openSheet('sheetGallery'));
+
+      // Mode Switcher
+      function setMode(m) {
+        if (state.isRecording) return toast('Stop recording first', 'warn');
+        state.mode = m;
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.className = b.dataset.mode === m ? 'mode-btn text-amber-400 transition' : 'mode-btn text-zinc-500 hover:text-zinc-200 transition';
+        });
+        $('cinematicFloatingBar').classList.toggle('hidden', m !== 'cinematic');
+        $('floatingLensRow').classList.toggle('hidden', m === 'cinematic');
+        $('shutterInner').className = m === 'photo'
+          ? 'w-[54px] h-[54px] rounded-full bg-white transition-all duration-200'
+          : 'w-[54px] h-[54px] rounded-full bg-red-600 transition-all duration-200';
+        syncPipelineMode();
+      }
+      document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+      // Cinematic Controls
+      function triggerRackFocus(target) {
+        state.rackFrom = state.focusPlane;
+        state.targetFocusPlane = target;
+        state.rackStart = performance.now();
+      }
+      $('btnAperturePill').addEventListener('click', () => $('aperturePopup').classList.toggle('hidden'));
+      $('sliderAperture').addEventListener('input', (e) => {
+        state.apertureIdx = parseInt(e.target.value, 10);
+        const lbl = APERTURES[state.apertureIdx].label;
+        $('btnAperturePill').textContent = lbl;
+        $('aperturePopupVal').textContent = lbl;
+      });
+      $('btnRackFocus').addEventListener('click', () => {
+        haptic(12);
+        const next = state.targetFocusPlane < 0.5 ? 1.0 : 0.0;
+        triggerRackFocus(next);
+        toast(next > 0.5 ? 'Rack Focus → Background' : 'Rack Focus → Foreground', 'info');
+      });
+      $('btnDepthEngine').addEventListener('click', () => {
+        state.depthEngine = state.depthEngine === 'optical' ? 'ai' : 'optical';
+        $('btnDepthEngine').textContent = state.depthEngine === 'ai' ? 'AI MASK' : 'OPTICAL';
+        if (state.depthEngine === 'ai') loadAiPersonMask();
+      });
+
+      // Lens Pills
+      document.querySelectorAll('.lens-pill').forEach(b => b.addEventListener('click', () => setZoom(parseFloat(b.dataset.zoom))));
+
+      // Action Buttons
+      $('btnShutter').addEventListener('click', toggleCapture);
+      $('btnFlipCam').addEventListener('click', () => {
+        if (state.isRecording) return toast('Stop recording first', 'warn');
+        if (state.devices.length > 1) {
+          state.deviceIdx = (state.deviceIdx + 1) % state.devices.length;
+          initCamera(state.devices[state.deviceIdx].deviceId);
+        } else {
+          state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+          initCamera();
+        }
+      });
+      $('btnTorch').addEventListener('click', async () => {
+        if (!state.capabilities.torch) return toast('Torch not supported', 'warn');
+        state.torchOn = !state.torchOn;
+        if (await applyConstraint({ torch: state.torchOn })) {
+          $('btnTorch').classList.toggle('text-amber-400', state.torchOn);
+        }
+      });
+
+      // Quick Res/FPS Pill
+      function applyPreset(idx) {
+        if (state.isRecording) return toast('Stop recording first', 'warn');
+        state.presetIdx = idx;
+        $('btnQuickResFps').textContent = PRESETS[idx].label;
+        document.querySelectorAll('.preset-btn').forEach(b => {
+          const active = parseInt(b.dataset.preset, 10) === idx;
+          b.className = active ? 'preset-btn py-2 rounded-xl bg-amber-500 text-black font-mono font-bold' : 'preset-btn py-2 rounded-xl bg-white/5 text-zinc-300 font-mono';
+        });
+        if (!state.isDemoMode) initCamera(state.devices[state.deviceIdx]?.deviceId);
+      }
+      $('btnQuickResFps').addEventListener('click', () => applyPreset((state.presetIdx + 1) % PRESETS.length));
+      document.querySelectorAll('.preset-btn').forEach(b => b.addEventListener('click', () => applyPreset(parseInt(b.dataset.preset, 10))));
+
+      // Bitrate & Settings
+      document.querySelectorAll('.bitrate-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.bitrateIdx = parseInt(b.dataset.bitrate, 10);
+          document.querySelectorAll('.bitrate-btn').forEach(x => x.className = 'bitrate-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono');
+          b.className = 'bitrate-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold';
+        });
+      });
+      $('btnCineQuality').addEventListener('click', () => {
+        state.cineQuality = state.cineQuality === '720p' ? '1080p' : '720p';
+        $('btnCineQuality').textContent = state.cineQuality === '720p' ? 'SMOOTH 720P' : 'CRISP 1080P';
+      });
+      $('btnAudioPro').addEventListener('click', () => {
+        state.proRawAudio = !state.proRawAudio;
+        $('valAudioPro').textContent = state.proRawAudio ? 'PRO RAW' : 'VOICE';
+        if (!state.isDemoMode && !state.isRecording) initCamera(state.devices[state.deviceIdx]?.deviceId);
+      });
+      $('btnAudioMute').addEventListener('click', () => {
+        state.micMuted = !state.micMuted;
+        if (state.stream) state.stream.getAudioTracks().forEach(t => t.enabled = !state.micMuted);
+        $('valAudioMute').textContent = state.micMuted ? 'MUTED' : 'ON';
+        $('valAudioMute').className = state.micMuted ? 'text-red-400 font-bold' : 'text-emerald-400 font-bold';
+      });
+
+      // Manual Sheet Controls
+      $('btnAeAfLock').addEventListener('click', async () => {
+        state.aeAfLocked = !state.aeAfLocked;
+        $('btnAeAfLock').textContent = state.aeAfLocked ? 'LOCKED' : 'UNLOCKED';
+        $('btnAeAfLock').className = state.aeAfLocked ? 'px-3 py-1 rounded-lg bg-amber-500 font-mono text-[10px] font-bold text-black' : 'px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300';
+        const m = state.aeAfLocked ? 'manual' : 'continuous';
+        await applyConstraint({ exposureMode: m, focusMode: m });
+      });
+      $('sliderEv').addEventListener('input', (e) => setExposure(parseFloat(e.target.value)));
+      $('sliderIso').addEventListener('input', (e) => {
+        state.iso = parseInt(e.target.value, 10);
+        $('valIso').textContent = `ISO ${state.iso}`;
+        if (state.capabilities.iso) applyConstraint({ iso: state.iso });
+      });
+      $('btnWbMode').addEventListener('click', () => {
+        state.wbMode = state.wbMode === 'continuous' ? 'manual' : 'continuous';
+        const m = state.wbMode === 'manual';
+        $('btnWbMode').textContent = m ? 'MWB' : 'AWB';
+        $('sliderWb').disabled = !m;
+        $('sliderWb').classList.toggle('opacity-40', !m);
+        if (state.capabilities.whiteBalanceMode) applyConstraint({ whiteBalanceMode: state.wbMode });
+      });
+      $('sliderWb').addEventListener('input', (e) => {
+        state.wbKelvin = parseInt(e.target.value, 10);
+        $('valWb').textContent = `${state.wbKelvin}K`;
+        if (state.capabilities.colorTemperature) applyConstraint({ whiteBalanceMode: 'manual', colorTemperature: state.wbKelvin });
+      });
+      $('btnFocusMode').addEventListener('click', () => {
+        state.focusMode = state.focusMode === 'continuous' ? 'manual' : 'continuous';
+        const m = state.focusMode === 'manual';
+        $('btnFocusMode').textContent = m ? 'MF' : 'AF-C';
+        $('sliderFocus').disabled = !m;
+        $('sliderFocus').classList.toggle('opacity-40', !m);
+        $('valFocus').textContent = m ? `${Math.round(state.focusDist * 100)}%` : 'AUTO';
+        if (state.capabilities.focusMode) applyConstraint({ focusMode: state.focusMode });
+      });
+      $('sliderFocus').addEventListener('input', (e) => {
+        state.focusDist = parseFloat(e.target.value);
+        $('valFocus').textContent = `${Math.round(state.focusDist * 100)}%`;
+        if (state.capabilities.focusDistance) applyConstraint({ focusMode: 'manual', focusDistance: state.focusDist });
+      });
+
+      // Look Sheet
+      document.querySelectorAll('.lut-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.lutIdx = parseInt(b.dataset.lut, 10);
+          document.querySelectorAll('.lut-btn').forEach(x => x.className = 'lut-btn p-2.5 rounded-xl bg-white/5 text-zinc-200 border border-white/10 text-left');
+          b.className = 'lut-btn p-2.5 rounded-xl bg-amber-500 text-black font-semibold text-left';
+          syncPipelineMode();
+        });
+      });
+      $('btnBurnIn').addEventListener('click', () => {
+        state.burnInLut = !state.burnInLut;
+        $('btnBurnIn').textContent = state.burnInLut ? 'ON' : 'OFF';
+        $('btnBurnIn').className = state.burnInLut ? 'px-3 py-1 rounded-lg bg-amber-500 font-mono text-[10px] font-bold text-black' : 'px-3 py-1 rounded-lg bg-zinc-800 font-mono text-[10px] font-bold text-zinc-300';
+        syncPipelineMode();
+      });
+
+      // Assist Sheet
+      document.querySelectorAll('.aspect-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.aspectRatio = b.dataset.aspect;
+          document.querySelectorAll('.aspect-btn').forEach(x => x.className = 'aspect-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono');
+          b.className = 'aspect-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold';
+          updateAspectMask();
+        });
+      });
+      document.querySelectorAll('.grid-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.gridType = b.dataset.grid;
+          document.querySelectorAll('.grid-btn').forEach(x => x.className = 'grid-btn py-1.5 rounded-lg bg-white/5 text-zinc-300 font-mono');
+          b.className = 'grid-btn py-1.5 rounded-lg bg-amber-500 text-black font-mono font-bold';
+          renderGrid();
+        });
+      });
+      $('btnToggleLeveler').addEventListener('click', () => {
+        state.levelerOn = !state.levelerOn;
+        $('valLeveler').textContent = state.levelerOn ? 'ON' : 'OFF';
+        $('valLeveler').className = state.levelerOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
+        $('horizonLeveler').classList.toggle('hidden', !state.levelerOn);
+        if (state.levelerOn) window.addEventListener('deviceorientation', handleOrientation);
+        else window.removeEventListener('deviceorientation', handleOrientation);
+      });
+      $('btnToggleHist').addEventListener('click', () => {
+        state.histogramOn = !state.histogramOn;
+        $('valHist').textContent = state.histogramOn ? 'ON' : 'OFF';
+        $('valHist').className = state.histogramOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
+        updateHistogramTimer();
+      });
+      $('btnTogglePeaking').addEventListener('click', () => {
+        state.peakingOn = !state.peakingOn;
+        $('valPeaking').textContent = state.peakingOn ? 'ON' : 'OFF';
+        $('valPeaking').className = state.peakingOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
+        syncPipelineMode();
+      });
+      $('btnToggleZebras').addEventListener('click', () => {
+        state.zebrasOn = !state.zebrasOn;
+        $('valZebras').textContent = state.zebrasOn ? 'ON' : 'OFF';
+        $('valZebras').className = state.zebrasOn ? 'text-amber-400 font-bold' : 'text-zinc-500 font-bold';
+        syncPipelineMode();
+      });
+
+      // Modals
+      $('btnRetryCam').addEventListener('click', () => initCamera());
+      $('btnDemoFeed').addEventListener('click', launchDemoFeed);
+      $('btnClosePlayer').addEventListener('click', () => {
+        $('playerModal').classList.add('hidden');
+        $('playerBody').innerHTML = '';
+      });
+
+      window.addEventListener('resize', updateAspectMask);
+      window.addEventListener('orientationchange', () => setTimeout(updateAspectMask, 200));
+
+      /* ----------------------------------------------------------------
+       * 14. BOOTSTRAP
+       * ---------------------------------------------------------------- */
+      window.addEventListener('load', () => {
+        initWebGL2();
+        $('settingsCodecInfo').textContent = getBestHwCodec().label;
+        initCamera();
+      });
+    })();
+  </script>
+</body>
+</html>
